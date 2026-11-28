@@ -7,6 +7,7 @@ import { SUPERVISOR } from './roles'
 import { tracked } from './activity'
 import { partRef, splitRepaymentByCredit } from './creditsplit'
 import { noteLoadFailure } from './loadfail'
+import { sponsorMarker } from './sponsor'
 
 export async function loadBranches() {
   const { data, error } = await supabase.from('branches')
@@ -4843,6 +4844,28 @@ export async function loadSponsorGuestIds(branchId) {
     .select('guest_id').eq('branch_id', branchId)
   if (error) throw error
   return new Set((data || []).map(r => r.guest_id))
+}
+
+// The same guests, with their names and markers, for the one question
+// the desk needs answered at the moment money is taken: does this
+// guest's bill belong to an organisation?
+//
+// Two queries rather than an embed. v_sponsor_guests is a VIEW, and
+// PostgREST cannot resolve an embed from a view back to its source
+// table -- the same thing that left loadCheckoutsStillOwing empty with
+// nothing to say why.
+export async function loadSponsorParties(branchId) {
+  const { data, error } = await supabase.from('v_sponsor_guests')
+    .select('guest_id').eq('branch_id', branchId)
+  if (error) throw error
+  const ids = (data || []).map(r => r.guest_id)
+  if (!ids.length) return []
+  const { data: parties, error: e2 } = await supabase.from('guests')
+    .select('id, full_name').in('id', ids)
+  if (e2) throw e2
+  return (parties || []).map(g => ({
+    id: g.id, name: g.full_name, marker: sponsorMarker(g.full_name),
+  }))
 }
 
 // One account in full: what was paid in, and every stay drawn against
