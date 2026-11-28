@@ -219,3 +219,38 @@ export function splitStay(folio = {}, cats = {}, moved = {}) {
   const guest = drink + minimart + toGuest - toSponsor
   return { room, overstay, food, drink, minimart, sponsor, guest, total: sponsor + guest }
 }
+
+// ---------- recognising an organisation's guest ----------
+//
+// Three UNIZIK guests checked out of Awka on 27 November 2026 with
+// their rooms settled as ordinary POS: N135,000 that belonged on the
+// university's account sat in Reception's till instead, and the
+// account showed no draw at all. The same thing had happened to eight
+// stays on the 18th. Nothing in the app was wrong — the stays were
+// never billed to the account, so the Account method was never
+// offered, and POS was the only thing on the screen.
+//
+// The marker is the BRACKETED part of the organisation's own name:
+// "Nnamdi Azikiwe University (UNIZIK)" -> "unizik". That is how the
+// branch already writes it, nothing is hardcoded, and a second
+// organisation works with no code change. An organisation with no
+// bracketed part gets no marker and therefore no suggestion, which is
+// better than a guessed one: the name convention is a prompt for a
+// person, never the truth. bill_to_guest_id is the truth.
+export function sponsorMarker(name = '') {
+  const m = /\(([^)]{2,})\)/.exec(String(name))
+  return m ? m[1].trim().toLowerCase() : null
+}
+
+// Whole words only. "unizik" inside a longer word is not a marker, and
+// a guest whose surname happened to contain it would otherwise be
+// billed to a university every time.
+export function matchSponsor(guestName = '', parties = []) {
+  const words = new Set(String(guestName).toLowerCase().match(/[a-z0-9]+/g) || [])
+  if (!words.size) return null
+  for (const p of (parties || [])) {
+    const marker = p?.marker ?? sponsorMarker(p?.name)
+    if (marker && words.has(marker)) return p
+  }
+  return null
+}

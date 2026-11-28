@@ -5,7 +5,8 @@
 // which is the moment the wording has to change without anyone editing
 // anything.
 import { sponsorTotals, burn, weeksLeft, isLow, sponsorStanding,
-         roundWeeks, oldestUnfunded, byMonth, splitStay, rebateOwed } from '../src/lib/sponsor.js'
+         roundWeeks, oldestUnfunded, byMonth, splitStay, rebateOwed,
+         sponsorMarker, matchSponsor } from '../src/lib/sponsor.js'
 
 let pass = 0, fail = 0
 const eq = (name, got, want) => {
@@ -233,6 +234,40 @@ const over = sponsorStanding({ paidIn: MEALS_IN, drawn: CONSUMED,
                                today: '2026-11-25', money, setAside: 250000 })
 eq('set aside past the balance reads as owed', over.tone, 'debt')
 eq('and the gross is untouched', over.gross, 195500)
+
+
+// ---------- recognising an organisation's guest (28 November 2026) ----------
+// Three guests checked out with N135,000 of the university's money
+// keyed as POS, because their stays were never billed to the account.
+const PARTIES = [{ id: 'u', name: 'Nnamdi Azikiwe University (UNIZIK)' }]
+
+eq('the marker is what is in brackets',
+   sponsorMarker('Nnamdi Azikiwe University (UNIZIK)'), 'unizik')
+eq('no brackets, no marker — better than a guess',
+   sponsorMarker('Nnamdi Azikiwe University'), null)
+eq('a single letter in brackets is not a marker',
+   sponsorMarker('Some Body (X)'), null)
+eq('nothing at all', sponsorMarker(''), null)
+
+eq('the three who were missed are all recognised', [
+  matchSponsor('Miss Anita Alhassan Unizik', PARTIES)?.id,
+  matchSponsor('Mr Mike Eze Unizik', PARTIES)?.id,
+  matchSponsor('Mr Tope Samuel Unizik', PARTIES)?.id,
+], ['u', 'u', 'u'])
+
+eq('lower case, as the desk often types it',
+   matchSponsor('tope samuel unizik', PARTIES)?.id, 'u')
+eq('an ordinary guest is not an organisation guest',
+   matchSponsor('Mr Kenechukwu Udeaja', PARTIES), null)
+// The whole-word rule. Without it a surname containing the marker
+// would be billed to a university on every stay.
+eq('the marker must be a whole word',
+   matchSponsor('Mr Chidi Unizikwe', PARTIES), null)
+eq('no parties configured, no suggestion',
+   matchSponsor('Mr Tope Samuel Unizik', []), null)
+eq('a party with no bracketed name suggests nothing',
+   matchSponsor('Mr Tope Samuel Unizik',
+     [{ id: 'u', name: 'Nnamdi Azikiwe University' }]), null)
 
 console.log(`\nsponsor: ${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

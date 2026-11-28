@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { naira, methodLabel, lagosToday, lagosDaysAgo, lagosTime, nightsBetween, partPaidNote, roomChargeDept, seesStayTimes, cyclesFor, friendlyStayError, addDays } from '../lib/format'
-import { billedToLabel, checkOutStay, loadFreeRooms, loadStayMoves, moveStayRoom, undoLastRoomMove, loadCustomers, linkCustomerToGuest, recordStayCredit, checkRepeatPayment, checkRepeatRepayment, deleteOrderItem, deleteStay, extendStayTo, loadBranchStaySettings, loadFolio, loadSponsorGuestIds, moveRoomChargeDate, recordStayPayment, reopenStay, saveRepaymentByCredit, searchSimilarGuests, settleBilledToStays, unlinkCustomerFromGuest, updateOrderItem, updateOverstayFee, updateStayBillTo, updateStayDetails } from '../lib/data'
+import { billedToLabel, checkOutStay, loadFreeRooms, loadStayMoves, moveStayRoom, undoLastRoomMove, loadCustomers, linkCustomerToGuest, recordStayCredit, checkRepeatPayment, checkRepeatRepayment, deleteOrderItem, deleteStay, extendStayTo, loadBranchStaySettings, loadFolio, loadSponsorGuestIds, loadSponsorParties, moveRoomChargeDate, recordStayPayment, reopenStay, saveRepaymentByCredit, searchSimilarGuests, settleBilledToStays, unlinkCustomerFromGuest, updateOrderItem, updateOverstayFee, updateStayBillTo, updateStayDetails } from '../lib/data'
 import { useToast } from '../components/Toast'
 import PaymentMethodPicker, { paymentParts, paymentAllocated } from './PaymentMethodPicker'
 import FolioStatement from './FolioStatement'
 import { MANAGEMENT, SUPERVISOR, is } from '../lib/roles'
+import { matchSponsor } from '../lib/sponsor'
 import { tracked } from '../lib/loadfail'
 
 // Was named SUPERVISOR_ROLES but has always been manager/gm/admin —
@@ -27,6 +28,7 @@ export default function Folio({ boot, room, onClose, onChanged }) {
   // else is paying, which is usually a husband at the desk with a card,
   // and offering "Account" there would record money that never arrived.
   const [sponsorIds, setSponsorIds] = useState(() => new Set())
+  const [sponsorParties, setSponsorParties] = useState([])
   const toast = useToast()
   const [data, setData] = useState(null)
   const [branchSettings, setBranchSettings] = useState(null)
@@ -111,14 +113,21 @@ export default function Folio({ boot, room, onClose, onChanged }) {
   // goes away immediately instead of waiting for the folio to reload.
   const [extended, setExtended] = useState(false)
 
-  // A failure here only means no Account chip is offered, which is the
-  // safe way to be wrong: the desk falls back to POS and cash, and the
-  // draw can be corrected afterwards. Nothing on the bill depends on it.
+  // This used to be allowed to fail quietly: all it cost was the
+  // Account chip, and the desk could fall back to POS. That is no
+  // longer true. The warning below -- the one thing standing between an
+  // organisation's guest and their money landing in Reception's till --
+  // also depends on this list, so a failure here silently removes the
+  // control. tracked() puts it on the load-failures banner instead.
   useEffect(() => {
     let alive = true
-    loadSponsorGuestIds(staff.branch_id)
-      .then(ids => { if (alive) setSponsorIds(ids) })
-      .catch(() => { if (alive) setSponsorIds(new Set()) })
+    tracked('The organisation accounts', loadSponsorParties(staff.branch_id))
+      .then(ps => {
+        if (!alive) return
+        setSponsorParties(ps)
+        setSponsorIds(new Set(ps.map(p => p.id)))
+      })
+      .catch(() => { if (alive) { setSponsorParties([]); setSponsorIds(new Set()) } })
     return () => { alive = false }
   }, [staff.branch_id])
 
@@ -156,6 +165,19 @@ export default function Folio({ boot, room, onClose, onChanged }) {
 
   const { orders, payments, folio, stay, departmentCredit, billedToYou, paidByItem, receiptByItem } = data
   const billedToAccount = !!stay?.bill_to_guest_id && sponsorIds.has(stay.bill_to_guest_id)
+  // An organisation's guest whose stay was never billed to the account.
+  // This is the whole fault of 18 and 27 November: with no link there
+  // is no Account method in the picker, so POS is the only thing on
+  // screen, and the organisation's money lands in Reception's till
+  // while their balance shows no draw at all.
+  //
+  // Only when there is a balance to settle, and never on the
+  // organisation's OWN record, whose name obviously carries its own
+  // marker.
+  const unlinkedParty = (!stay?.bill_to_guest_id && !sponsorIds.has(stay?.guest_id)
+    && Number(folio?.outstanding ?? 0) > 0.009)
+    ? matchSponsor(room.guest_name || '', sponsorParties)
+    : null
   // An account settles the whole bill or none of it, so it leads.
   const methodsHere = billedToAccount ? ['sponsor', ...payMethods] : payMethods
   const outstanding = Number(folio?.outstanding ?? 0)
@@ -613,6 +635,20 @@ export default function Folio({ boot, room, onClose, onChanged }) {
       toast(`${naira(r.amount)} now owed by ${r.customer}`, 'success')
       setCreditOpen(false); setCreditDraft(null); refresh(); onChanged?.()
     } catch (e) { toast(friendlyStayError(e), 'error') }
+    setBusy(false)
+  }
+
+  // Linking is one column (updateStayBillTo sends nothing else, so the
+  // rate-adjustment trigger stays out of it). Once it is set, Account
+  // leads the picker and the draw is the folio payment, as it should
+  // have been from check-in.
+  async function billToParty(party) {
+    setBusy(true)
+    try {
+      await updateStayBillTo({ stayId: room.stay_id, billTo: null, billToGuestId: party.id })
+      toast(`This stay is now billed to ${party.name}`, 'success')
+      refresh(); onChanged?.()
+    } catch (e) { toast(friendlyStayError(e) || e.message, 'error') }
     setBusy(false)
   }
 
@@ -1345,6 +1381,24 @@ export default function Folio({ boot, room, onClose, onChanged }) {
                   className="text-dim text-sm underline whitespace-nowrap">Full balance</button>
               )}
             </div>
+
+            {/* ABOVE the method picker, deliberately: by the time
+                somebody has tapped POS the decision is made. */}
+            {unlinkedParty && (
+              <div className="mt-4 rounded-xl border border-clay p-3">
+                <p className="text-clay text-sm">
+                  The name says {unlinkedParty.marker.toUpperCase()}, but this stay
+                  is not billed to {unlinkedParty.name}. Settle it here and it is
+                  recorded as the guest&rsquo;s own payment — the account is not
+                  charged and the money counts into this till.
+                </p>
+                <button type="button" disabled={busy}
+                  onClick={() => billToParty(unlinkedParty)}
+                  className="mt-3 w-full h-12 rounded-xl bg-amber text-bg font-bold disabled:opacity-40">
+                  Bill this stay to {unlinkedParty.marker.toUpperCase()}
+                </button>
+              </div>
+            )}
 
             <label className="block text-dim text-sm mt-3">Paid by</label>
             <div className="mt-1">
