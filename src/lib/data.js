@@ -1087,10 +1087,18 @@ export async function loadRecovery(branchId, locationId, days = 60) {
   // forgiven. Including them would show N250,100 "recovered" on the day
   // it was written off. Payroll deductions DO stay — that money is
   // genuinely recovered, just from wages rather than a till.
+  //
+  // A sponsor settlement is out for the same reason (28 November 2026).
+  // Three UNIZIK guests' meals came off their tabs because the
+  // university owes them, not because anybody paid: N30,000 keyed as
+  // POS at the Restaurant that no terminal ever took. The debt moved to
+  // the organisation's account, where it is a draw and will be invoiced.
+  // Counting it here would report it as collected twice over — once as
+  // recovery, once again when the university actually pays.
   let q = supabase.from('v_debt_recovery')
     .select('id, paid_on, method, amount, note, customer_name, location_name, recovered_by_name, credit_staff_name, location_id, first_credit_date, last_credit_date')
     .eq('branch_id', branchId).gte('paid_on', since)
-    .neq('method', 'writeoff')
+    .not('method', 'in', '("writeoff","sponsor")')
   if (locationId) q = q.eq('location_id', locationId)
   const { data, error } = await q.order('paid_on', { ascending: false })
   if (error) throw error
