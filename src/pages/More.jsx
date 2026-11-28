@@ -51,7 +51,7 @@ const ITEMS = [
   // An organisation that pays for other people's stays -- UNIZIK at
   // Awka (Chris, 25 November 2026). GM and admin only, in the row
   // policies as well as here.
-  { key: 'sponsors', label: 'Organisations', hint: 'Accounts that pay for their people\u2019s stays \u2014 balance and statements',
+  { key: 'sponsors', label: 'Sponsors', hint: 'Accounts that pay for their people\u2019s stays \u2014 balance and statements',
     roles: ['gm', 'admin'] },
   { key: 'activity', label: 'Staff activity', hint: 'Who uses the app, which pages and what they do',
     roles: ['gm', 'admin'] },
