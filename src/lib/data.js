@@ -4843,6 +4843,62 @@ export async function loadSponsors(branchId) {
   }))
 }
 
+// Set up a new organisation account — a company, school or institution
+// that pays for its people's stays (Chris, 29 November 2026: "Can I add
+// or set up a sponsor in case we get another company, school, or
+// organisation?"). Until now this was a session in the SQL editor,
+// which is how UNIZIK was created.
+//
+// An organisation is a GUEST, because stays.bill_to_guest_id already
+// means "this stay is billed to that party". So two rows are written:
+// the guest, and the account that carries the terms.
+//
+// THE SHORT NAME IS NOT DECORATION. It is stored in brackets after the
+// name, and the bracketed part is exactly what the payment sheet
+// matches a guest's name against before warning that a stay is not
+// billed to the account. An organisation set up without one gets no
+// warning, which is how N135,000 of UNIZIK rooms reached Reception's
+// till on 27 November.
+export async function createSponsor({ branchId, name, shortName,
+                                      rebatePerNight, rebatePayee, note }) {
+  const plain = tidyName(String(name || '').replace(/\s*\([^)]*\)\s*$/, ''))
+  const short = String(shortName || '').trim().toUpperCase()
+  if (!plain) throw new Error('Enter the name of the organisation.')
+  if (!short) throw new Error('Enter the short name staff will type in a guest\u2019s name.')
+  const fullName = `${plain} (${short})`
+
+  // Reuse a guest record that already carries this name rather than
+  // colliding with guests_branch_name_key_uniq. The organisation may
+  // well have been typed in as a guest already.
+  const key = normalizeCustomerName(fullName)
+  const { data: found, error: fErr } = await supabase.from('guests')
+    .select('id, full_name').eq('branch_id', branchId).eq('name_key', key).limit(1)
+  if (fErr) throw fErr
+  let guestId = found?.[0]?.id || null
+  if (!guestId) {
+    const { data: made, error: gErr } = await supabase.from('guests')
+      .insert({ branch_id: branchId, full_name: fullName }).select('id').single()
+    if (gErr) throw gErr
+    guestId = made.id
+  }
+
+  const { data: already, error: aErr } = await supabase.from('sponsor_accounts')
+    .select('id').eq('branch_id', branchId).eq('guest_id', guestId).limit(1)
+  if (aErr) throw aErr
+  if (already?.length) throw new Error(`${fullName} already has an account at this branch.`)
+
+  const { data, error } = await supabase.from('sponsor_accounts').insert({
+    branch_id: branchId,
+    guest_id: guestId,
+    rebate_per_night: Number(rebatePerNight) || 0,
+    rebate_payee: rebatePayee?.trim() || null,
+    note: note?.trim() || null,
+    is_active: true,
+  }).select('id').single()
+  if (error) throw error
+  return { accountId: data.id, guestId, fullName }
+}
+
 // Which guests are organisation accounts. Ids only, from a view that
 // carries no balance and no terms, so the front desk can be offered
 // the account as a way to settle a bill without being able to read

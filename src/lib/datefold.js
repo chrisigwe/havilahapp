@@ -21,7 +21,16 @@ export function monthLabel(ym) {
   return `${MONTHS[Number(m) - 1] || m} ${y}`
 }
 
-export function foldDays(byDay, today) {
+// foldCurrentMonth (Chris, 29 November 2026): the month in progress is
+// normally left loose, because it is the part anyone is working in. On
+// a page read as a history rather than worked in -- an organisation's
+// draws, where November is forty rows nobody is editing -- it should
+// fold like any other month. It is a per-screen option, not a change
+// to the rule, because Corrections and Store really are worked in.
+//
+// The current month's node carries current: true so the screen can
+// start it OPEN. Folded away by default it would hide today's work.
+export function foldDays(byDay, today, { foldCurrentMonth = false } = {}) {
   const curMonth = String(today).slice(0, 7)
   const curYear = String(today).slice(0, 4)
   const loose = []
@@ -32,7 +41,11 @@ export function foldDays(byDay, today) {
     const d = String(day)
     const ym = d.slice(0, 7), y = d.slice(0, 4)
     const node = { kind: 'day', key: d, label: d, items }
-    if (ym === curMonth) { loose.push(node); continue }
+    if (ym === curMonth && !foldCurrentMonth) { loose.push(node); continue }
+    if (ym === curMonth) {
+      if (!months.has(ym)) months.set(ym, [])
+      months.get(ym).push(node); continue
+    }
     if (y === curYear) {
       if (!months.has(ym)) months.set(ym, [])
       months.get(ym).push(node); continue
@@ -46,6 +59,7 @@ export function foldDays(byDay, today) {
   const desc = (a, b) => String(b.key).localeCompare(String(a.key))
   const monthNode = (ym, kids) => ({
     kind: 'month', key: ym, label: monthLabel(ym),
+    current: ym === curMonth,
     children: [...kids].sort(desc),
     days: kids.length,
     items: kids.flatMap(k => k.items),
