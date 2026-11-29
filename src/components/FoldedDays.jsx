@@ -20,14 +20,17 @@ import { foldDays } from '../lib/datefold'
 // outranks the day"). Without it the plain row is kept, which is what
 // Store and Corrections use: a month there is a "show me older" control
 // rather than a heading anyone reads.
-export default function FoldedDays({ groups, today, renderDay, summary, forceOpen, eyebrow }) {
-  const tree = useMemo(() => foldDays(groups, today), [groups, today])
-  const [open, setOpen] = useState(() => new Set())
-  const toggle = (k) => setOpen(s => {
-    const n = new Set(s)
-    if (n.has(k)) n.delete(k); else n.add(k)
-    return n
-  })
+export default function FoldedDays({ groups, today, renderDay, summary, forceOpen,
+                                     eyebrow, foldCurrentMonth = false }) {
+  const tree = useMemo(() => foldDays(groups, today, { foldCurrentMonth }),
+    [groups, today, foldCurrentMonth])
+  // Kept as key -> true/false rather than a set of open keys, because
+  // the default is no longer the same for every node: a folded current
+  // month starts OPEN and everything else starts closed. A set cannot
+  // say "this one has been deliberately closed".
+  const [state, setState] = useState(() => ({}))
+  const isOpenNode = (n) => (n.key in state ? state[n.key] : !!n.current)
+  const toggle = (n) => setState(s => ({ ...s, [n.key]: !isOpenNode(n) }))
 
   const chevron = (isOpen) => (
     <svg viewBox="0 0 20 20" aria-hidden="true"
@@ -39,13 +42,13 @@ export default function FoldedDays({ groups, today, renderDay, summary, forceOpe
 
   const draw = (nodes) => nodes.map(n => {
     if (n.kind === 'day') return renderDay(n.key, n.items)
-    const isOpen = open.has(n.key) || (!!forceOpen && forceOpen(n.items))
+    const isOpen = isOpenNode(n) || (!!forceOpen && forceOpen(n.items))
     const head = typeof eyebrow === 'function' ? eyebrow(n) : eyebrow
     const days = `${n.days} ${n.days === 1 ? 'day' : 'days'}`
 
     if (head) return (
       <section key={n.key} className="mt-4 rounded-2xl border border-line bg-surface overflow-hidden">
-        <button type="button" onClick={() => toggle(n.key)} aria-expanded={isOpen}
+        <button type="button" onClick={() => toggle(n)} aria-expanded={isOpen}
           className="w-full px-4 py-3 text-left bg-raise">
           <span className="block text-dim text-[0.65rem] uppercase tracking-[0.18em] font-semibold">
             {head}
@@ -73,7 +76,7 @@ export default function FoldedDays({ groups, today, renderDay, summary, forceOpe
 
     return (
       <section key={n.key} className="mt-4 rounded-2xl border border-line bg-surface">
-        <button type="button" onClick={() => toggle(n.key)} aria-expanded={isOpen}
+        <button type="button" onClick={() => toggle(n)} aria-expanded={isOpen}
           className="w-full px-4 py-3 flex items-baseline justify-between gap-3 text-left">
           <span className="min-w-0">
             <span className="font-semibold">{n.label}</span>

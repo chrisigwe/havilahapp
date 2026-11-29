@@ -36,6 +36,11 @@ const ITEMS = [
     roles: ['bar', 'front_desk', 'storekeeper', 'manager', 'gm', 'admin', 'auditor'] },
   { key: 'catalog', label: 'Catalog', hint: 'Items, prices and what is active',
     roles: ['gm', 'admin'] },
+  // An organisation that pays for other people's stays -- UNIZIK at
+  // Awka (Chris, 25 November 2026). GM and admin only, in the row
+  // policies as well as here.
+  { key: 'sponsors', label: 'Sponsors', hint: 'Accounts that pay for their people\u2019s stays \u2014 balance and statements',
+    roles: ['gm', 'admin'] },
   { key: 'payroll', label: 'Payroll', hint: 'Staff, monthly run, contributions and savings',
     roles: ['gm', 'admin'] },
   { key: 'staffaccounts', label: 'Staff accounts', hint: 'Hand over a login, or switch one off',
@@ -47,11 +52,6 @@ const ITEMS = [
   // decides what to ask about -- a different thing from the audit
   // trail, which the auditor still has in full under History.
   { key: 'review', label: 'Needs a look', hint: 'Corrections, deletions and gaps worth asking about',
-    roles: ['gm', 'admin'] },
-  // An organisation that pays for other people's stays -- UNIZIK at
-  // Awka (Chris, 25 November 2026). GM and admin only, in the row
-  // policies as well as here.
-  { key: 'sponsors', label: 'Sponsors', hint: 'Accounts that pay for their people\u2019s stays \u2014 balance and statements',
     roles: ['gm', 'admin'] },
   { key: 'activity', label: 'Staff activity', hint: 'Who uses the app, which pages and what they do',
     roles: ['gm', 'admin'] },

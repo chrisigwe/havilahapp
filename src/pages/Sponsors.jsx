@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { naira, lagosToday, methodLabel } from '../lib/format'
-import { loadSponsors, loadSponsorAccount, saveSponsorPayment, saveRebatePayout } from '../lib/data'
+import { loadSponsors, loadSponsorAccount, saveSponsorPayment, saveRebatePayout, createSponsor } from '../lib/data'
 import { sponsorStanding, sponsorTotals, byMonth, rebateOwed } from '../lib/sponsor'
 import { sponsorStatementPdf, savePdf } from '../lib/pdfSheet'
 import { useToast } from '../components/Toast'
@@ -39,6 +39,7 @@ export default function Sponsors({ boot }) {
   const [busy, setBusy] = useState(false)
   const [draft, setDraft] = useState(null)
   const [feeDraft, setFeeDraft] = useState(null)
+  const [newDraft, setNewDraft] = useState(null)
 
   const branchId = staff.branch_id
   // Worded exactly as Recovery words a day, so the two pages read the
@@ -174,6 +175,24 @@ export default function Sponsors({ boot }) {
     } finally { setBusy(false) }
   }
 
+  const openNew = () => setNewDraft({
+    name: '', shortName: '', rebatePerNight: '', rebatePayee: '', note: '' })
+
+  const addSponsor = async () => {
+    if (!newDraft) return
+    setBusy(true)
+    try {
+      const made = await createSponsor({ branchId, ...newDraft })
+      const rows = await loadSponsors(branchId)
+      setAccounts(rows)
+      setPickedId(made.guestId)
+      setNewDraft(null)
+      toast(`${made.fullName} set up.`)
+    } catch (e) {
+      toast(e.message || 'That account was not created.')
+    } finally { setBusy(false) }
+  }
+
   const recordPayout = async () => {
     if (!picked?.accountId || !feeDraft) return
     setBusy(true)
@@ -191,6 +210,72 @@ export default function Sponsors({ boot }) {
     } finally { setBusy(false) }
   }
 
+  // Written once and shown from both the empty state and the page, so
+  // the first organisation and the fifth are set up the same way.
+  const newSheet = newDraft && (
+    <section className="mt-3 text-left rounded-2xl border border-line bg-surface p-4">
+      <h2 className="font-semibold">Set up an organisation</h2>
+      <p className="text-dim text-sm mt-1">
+        A company, school or institution that pays for its people’s stays. Their
+        guests check in as normal and the stays are billed here.
+      </p>
+
+      <label className="block mt-3 text-sm text-dim">Name</label>
+      <input value={newDraft.name} autoFocus
+        onChange={e => setNewDraft(d => ({ ...d, name: e.target.value }))}
+        placeholder="Nnamdi Azikiwe University"
+        className="w-full mt-1 px-3 py-2.5 rounded-xl bg-raise border border-line" />
+
+      <label className="block mt-3 text-sm text-dim">
+        Short name staff will put in a guest’s name
+      </label>
+      <input value={newDraft.shortName}
+        onChange={e => setNewDraft(d => ({ ...d, shortName: e.target.value }))}
+        placeholder="UNIZIK"
+        className="w-full mt-1 px-3 py-2.5 rounded-xl bg-raise border border-line uppercase" />
+      {/* Not decoration. This is what the payment sheet matches a
+          guest's name against before it warns that a stay is not
+          billed to the account. */}
+      <p className="text-dim text-xs mt-1">
+        Saved as <b className="text-ink">
+          {(newDraft.name || 'Name').replace(/\s*\([^)]*\)\s*$/, '')} ({(newDraft.shortName || 'SHORT').toUpperCase()})
+        </b>. A guest booked with this word in their name is recognised at the
+        payment sheet, so nobody can settle their room as POS by mistake.
+      </p>
+
+      <label className="block mt-3 text-sm text-dim">Service charge a night (optional)</label>
+      <input inputMode="decimal" value={newDraft.rebatePerNight}
+        onChange={e => setNewDraft(d => ({ ...d, rebatePerNight: e.target.value }))}
+        placeholder="0"
+        className="w-full mt-1 px-3 py-2.5 rounded-xl bg-raise border border-line tnum" />
+      <label className="block mt-3 text-sm text-dim">Paid on to (optional)</label>
+      <input value={newDraft.rebatePayee}
+        onChange={e => setNewDraft(d => ({ ...d, rebatePayee: e.target.value }))}
+        placeholder="The protocol officer, agent or whoever it is owed to"
+        className="w-full mt-1 px-3 py-2.5 rounded-xl bg-raise border border-line" />
+      <p className="text-dim text-xs mt-1">
+        Added to the room rate and billed to them, then owed on. Leave both blank
+        if there is no such arrangement.
+      </p>
+
+      <label className="block mt-3 text-sm text-dim">Note (optional)</label>
+      <input value={newDraft.note}
+        onChange={e => setNewDraft(d => ({ ...d, note: e.target.value }))}
+        placeholder="What the agreement covers"
+        className="w-full mt-1 px-3 py-2.5 rounded-xl bg-raise border border-line" />
+
+      <div className="mt-4 flex gap-2">
+        <button onClick={() => setNewDraft(null)} disabled={busy}
+          className="flex-1 py-2.5 rounded-xl border border-line text-sm">Cancel</button>
+        <button onClick={addSponsor}
+          disabled={busy || !newDraft.name.trim() || !newDraft.shortName.trim()}
+          className="flex-1 py-2.5 rounded-xl bg-leaf text-bg text-sm font-semibold disabled:opacity-50">
+          {busy ? 'Setting up…' : 'Set up'}
+        </button>
+      </div>
+    </section>
+  )
+
   if (accounts === null) return <p className="px-5 text-dim py-10 text-center">Loading…</p>
 
   if (errList && !accounts.length) return (
@@ -206,6 +291,12 @@ export default function Sponsors({ boot }) {
         for its people’s stays — their guests check in as normal and the stays are
         billed to the account.
       </p>
+      {newSheet || (
+        <button onClick={openNew}
+          className="mt-5 px-5 py-3 rounded-xl bg-amber text-bg font-semibold">
+          Set up an organisation
+        </button>
+      )}
     </div>
   )
 
@@ -217,18 +308,23 @@ export default function Sponsors({ boot }) {
   // saw on 25 November.
   return (
     <div className="px-5 pb-10">
-      {accounts.length > 1 && (
-        <div className="flex gap-2 overflow-x-auto py-2 -mx-1 px-1">
-          {accounts.map(a => (
-            <button key={a.id} onClick={() => setPickedId(a.id)}
-              className={`shrink-0 px-4 py-2 rounded-full border text-sm whitespace-nowrap ${
-                a.id === pickedId ? 'bg-amber text-bg border-amber font-semibold'
-                                  : 'border-line text-dim'}`}>
-              {a.name}
-            </button>
-          ))}
-        </div>
-      )}
+      {/* The row is drawn even for a single account, because it is
+          where setting up the next one lives. */}
+      <div className="flex gap-2 overflow-x-auto py-2 -mx-1 px-1">
+        {accounts.length > 1 && accounts.map(a => (
+          <button key={a.id} onClick={() => setPickedId(a.id)}
+            className={`shrink-0 px-4 py-2 rounded-full border text-sm whitespace-nowrap ${
+              a.id === pickedId ? 'bg-amber text-bg border-amber font-semibold'
+                                : 'border-line text-dim'}`}>
+            {a.name}
+          </button>
+        ))}
+        <button onClick={openNew}
+          className="shrink-0 px-4 py-2 rounded-full border border-line text-dim text-sm whitespace-nowrap">
+          + Set up another
+        </button>
+      </div>
+      {newSheet}
 
       {errAccount ? (
         <p className="text-clay py-10 text-center">
@@ -384,7 +480,7 @@ export default function Sponsors({ boot }) {
               Nothing has been drawn against this account yet.
             </p>
           ) : (
-            <FoldedDays groups={byDay} today={today} eyebrow="Drawn in"
+            <FoldedDays groups={byDay} today={today} eyebrow="Drawn in" foldCurrentMonth
               summary={(items) => (
                 <span className="tnum text-2xl font-extrabold text-amber">
                   {naira(items.reduce((t, r) => t + Number(r.amount || 0), 0))}
