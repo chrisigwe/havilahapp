@@ -96,26 +96,42 @@ Deno.serve(async () => {
       { headers: { 'Content-Type': 'application/json' } })
   }
 
-  // One call per branch, not per device: three phones at Awka ask the
-  // same question and the answer is the same.
+  // EVERY branch, not the one the device happens to be registered to.
+  // A push_subscription carries a single branch_id -- wherever the
+  // phone was when notifications were switched on -- and the only
+  // people who receive this see both branches anyway. Scoped to the
+  // subscription it would have reported Awka and stayed silent about
+  // Nnewi for ever, which is the kind of gap nobody notices because
+  // nothing arrives (Chris, 30 November 2026, on the first test
+  // returning branches: 1).
   //
   // review_wrong_checkout_rows is the detector WITHOUT the GM/admin
   // guard, which exists because that guard reads auth.uid() and there
   // is no signed-in user here. It is granted to service_role alone, and
   // the role check above is what stands in its place. The guarded
   // review_wrong_checkout is what the app calls.
-  const branches = [...new Set(targets.map(s => s.branch_id).filter(Boolean))]
-  const openFlags: Record<string, Flag[]> = {}
+  //
+  // One call per branch, not per device: three phones ask the same
+  // question and the answer is the same.
+  const { data: branchRows } = await supabase.from('branches').select('id, name')
+  const branches = (branchRows ?? []).map(b => b.id)
+  const branchName: Record<string, string> = {}
+  for (const b of branchRows ?? []) branchName[b.id] = b.name
+  const all: Flag[] = []
   for (const b of branches) {
     const { data, error } = await supabase.rpc('review_wrong_checkout_rows',
       { p_branch: b, p_days: 30 })
     if (error) throw new Error(`review_wrong_checkout_rows: ${error.message}`)
-    openFlags[b] = ((data ?? []) as Flag[]).filter(f => !f.handled)
+    for (const f of ((data ?? []) as Flag[]).filter(x => !x.handled)) {
+      // The branch goes on the line. With both branches in one
+      // notification, "Room 208" on its own names two different rooms.
+      all.push({ ...f, where: [branchName[b], f.where].filter(Boolean).join(' · ') })
+    }
   }
 
   let sent = 0
   for (const s of targets) {
-    const flags = openFlags[s.branch_id] ?? []
+    const flags = all
     const count = flags.length
     const seen = Number(s.last_review_count ?? 0)
 
@@ -165,7 +181,7 @@ Deno.serve(async () => {
     }
   }
 
-  return new Response(JSON.stringify({ ok: true, sent, branches: branches.length }),
+  return new Response(JSON.stringify({ ok: true, sent, branches: branches.length, open: all.length }),
     { headers: { 'Content-Type': 'application/json' } })
  } catch (err) {
   // 200 with ok:false ON PURPOSE: a 500 body is replaced by the
