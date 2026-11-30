@@ -5,7 +5,7 @@ import { checkRepeatSale, loadStockMap, loadPopular, loadToday, saveBasket, save
          loadDailyFinancials, loadCustomers, createCustomer, loadBranchOwed,
          loadReceptionRoomSales, loadRoomDebtRecovered, withRoomNights, NIGHTS_AS_SALES_FROM,
          loadOpeningDate, loadBalances, loadReceipt,
-         loadStaffForLocation, loadReceptionActivity, loadReceptionDashboard, deleteEntry,
+         loadStaffForLocation, loadReceptionActivity, loadReceptionDashboard, loadRefundsOnDay, deleteEntry,
          loadRoomCharges, loadRoomBillHandover, deleteOrderItem, saveRestaurantWriteoff, loadRoomsSoldInMonth,
          loadWriteoffsOnDate, loadLiveStays, chargeBasketToRoom,
          getOrCreateGuestTab, updateSaleWithPayments, undoRecentReceipt, recordTillCheck, tillCheckDone,
@@ -294,6 +294,12 @@ export default function SalesEntry({ boot }) {
   const [roomCharges, setRoomCharges] = useState([])   // Restaurant only: food charged to rooms
   const [receptionActivity, setReceptionActivity] = useState([])
   const [receptionDashboard, setReceptionDashboard] = useState(null)
+  // Money handed BACK today: a booking cancelled because the room was
+  // not free. It leaves the drawer on the day it is paid out, which for
+  // a booking made weeks ahead is not the day the money arrived -- that
+  // till closed long ago. Reception's in-hand drops by it or the drawer
+  // reads over at close.
+  const [refundedToday, setRefundedToday] = useState({ pos: 0, cash: 0, total: 0 })
   // Room payments taken through THIS department's POS/cash (migration 336).
   // Money this department collected from guests against their room bills.
   // It is real money in the drawer here, so it belongs in the day's income —
@@ -497,6 +503,12 @@ export default function SalesEntry({ boot }) {
           && `less ${naira(handedOutTotal)} you collected here on the departments' behalf`,
         recovered > 0.009
           && `including ${naira(recovered)} of old debt paid off at the desk, which is money in today's Total Income but was counted as a sale on the day the bill was raised`,
+        // Named, not silently deducted. A figure that drops with no
+        // sentence behind it is the fault this whole paragraph exists
+        // to prevent -- two people on the phone with two numbers and
+        // nothing explaining the gap.
+        Number(refundedToday.total || 0) > 0.009
+          && `less ${naira(refundedToday.total)} refunded today on cancelled bookings, which may have been paid for weeks ago`,
       ].filter(Boolean)
       return parts.length
         ? `What should be in hand — your whole slip and cash, ${parts.join(', and ')}.`
@@ -540,9 +552,9 @@ export default function SalesEntry({ boot }) {
     // booked as revenue on 3 November when the bill went onto the
     // account. Counting it again here would flatter the month.
     ? { pos: r2((receptionDashboard?.pos || 0) - handedOut.pos
-                + (recon?.recoveredBy?.pos || 0)),
+                + (recon?.recoveredBy?.pos || 0) - (refundedToday.pos || 0)),
         cash: r2((receptionDashboard?.cash || 0) - handedOut.cash
-                + (recon?.recoveredBy?.cash || 0)),
+                + (recon?.recoveredBy?.cash || 0) - (refundedToday.cash || 0)),
         credit: null }
     // recoveredBy already carries the guests' room-bill money since 531
     // — adding handedToMe here as well would count it twice.
@@ -580,6 +592,8 @@ export default function SalesEntry({ boot }) {
     if (isReception) {
       loadReceptionActivity(staff.branch_id, date).then(setReceptionActivity).catch(() => {})
       loadReceptionDashboard(staff.branch_id, date).then(setReceptionDashboard).catch(() => {})
+      loadRefundsOnDay(staff.branch_id, date)
+        .then(setRefundedToday).catch(() => setRefundedToday({ pos: 0, cash: 0, total: 0 }))
       if (isGmOrAdmin) {
         loadRoomsSoldInMonth(staff.branch_id, date).then(setRoomsSold).catch(() => {})
       }

@@ -2708,6 +2708,49 @@ export async function loadReceptionActivity(branchId, date) {
 // database level (is_supervisor()), confirmed against its real body
 // rather than assumed; the app-side role check below is just for
 // showing the right UI, not the actual security.
+// A booking cancelled, with the guest's money handed back.
+//
+// Chris, 30 November 2026: "During busy periods it is common for guests
+// to book a room only to find that the current occupant, who was
+// scheduled to check out, refuses to leave. In such cases, most guests
+// choose to request a refund."
+//
+// NOT a deletion. Deleting loses the fact that it happened, to whom,
+// which room, and what it cost — and if it is common in busy periods it
+// is worth counting. The stay becomes `cancelled`, which also releases
+// the room: the double-booking rule only covers reserved and occupied.
+//
+// THE REFUND IS DATED TODAY, never the day the money arrived. These
+// bookings are made weeks and months ahead and that day's till closed
+// and matched long ago. Money out belongs to the day it leaves, the
+// same rule as "cash belongs to the day it was taken".
+//
+// One call, so a cancellation cannot half-happen: the database sets the
+// status, the reason and the refunds together or does none of it.
+export async function cancelStay({ stayId, reason, refunds = [] }) {
+  const { data, error } = await supabase.rpc('cancel_stay', {
+    p_stay: stayId, p_reason: reason, p_refunds: refunds,
+  })
+  if (error) throw error
+  return data
+}
+
+// What went back out of a till today. Reception's in-hand drops by it,
+// or the drawer reads over against the app at close.
+export async function loadRefundsOnDay(branchId, date) {
+  const { data, error } = await supabase.from('stay_refunds')
+    .select('id, amount, method, paid_on')
+    .eq('branch_id', branchId).eq('paid_on', date)
+  if (error) throw error
+  const out = { pos: 0, cash: 0, transfer: 0, total: 0 }
+  for (const r of data || []) {
+    const amt = Number(r.amount || 0)
+    if (r.method in out) out[r.method] += amt
+    out.total += amt
+  }
+  return out
+}
+
 async function _deleteStay(stayId) {
   const { error } = await supabase.rpc('delete_stay', { target: stayId })
   if (error) throw error
