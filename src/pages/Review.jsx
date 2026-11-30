@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useToast } from '../components/Toast'
 import { loadReviewFlags, loadLateRepaymentFlags, loadOverLimitCreditFlags,
-         setReviewHandled } from '../lib/data'
+         loadWrongCheckoutFlags, setReviewHandled } from '../lib/data'
 import { naira, lagosTime } from '../lib/format'
 
 // "Needs a look" — the things worth asking about, in one place.
@@ -51,6 +51,14 @@ const KIND = {
   overpaid: {
     title: 'Paid more than the bill',
     why: 'Either money is owed back to the guest, or a payment was recorded twice.',
+  },
+  // Overpaid folios were already here, and twice nobody acted on one,
+  // because "paid more than the bill" sounds like a guest's mistake.
+  // Both turned out to be a departure date keyed a day out, with the
+  // money exactly right. This one says so (Chris, 30 November 2026).
+  wrong_checkout_date: {
+    title: 'Departure date may be wrong',
+    why: 'The guest paid for the nights they booked, but the stay was closed on a different day — so the bill is out by whole nights. Reopen and check them out on the right day and it balances.',
   },
   left_owing: {
     title: 'Left still owing',
@@ -115,8 +123,10 @@ export default function Review({ boot }) {
       loadReviewFlags(boot.staff.branch_id, days),
       loadLateRepaymentFlags(boot.staff.branch_id, days),
       loadOverLimitCreditFlags(boot.staff.branch_id, days),
+      loadWrongCheckoutFlags(boot.staff.branch_id, days),
     ])
-      .then(([a, b, c]) => setFlags([...(a || []), ...(b || []), ...(c || [])]))
+      .then(([a, b, c, d]) =>
+        setFlags([...(a || []), ...(b || []), ...(c || []), ...(d || [])]))
       .catch(e => { setErr(e.message || 'could not load'); setFlags([]) })
   }, [boot.staff.branch_id, days])
 
