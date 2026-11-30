@@ -1027,6 +1027,23 @@ export default function Credit({ boot }) {
                             {[locById[r.location_id]?.name, r.staff].filter(Boolean).join(' · ')}
                           </span>
                         )}
+                        {/* PART OF THE SALE WENT ON CREDIT, not all of it.
+                            Nnewi, 28 November 2026: "16 × Aquafina Water
+                            — ₦1,500", read as sixteen bottles costing
+                            ₦1,500 when Aquafina is ₦500. The sale was
+                            ₦8,000 and the guest paid ₦5,500 by POS and
+                            ₦1,000 cash on the spot; only ₦1,500 was left
+                            on credit. Nothing was wrong but the line,
+                            which printed the credit beside the whole
+                            quantity and so quoted a price nobody charges.
+                            Shown only when they differ. */}
+                        {Number(r.unit_price) > 0 && Number(r.qty) > 0
+                          && Number(r.qty) * Number(r.unit_price) > Number(r.amount || 0) + 0.009 && (
+                          <span className="block text-xs text-dim">
+                            {naira(r.amount)} on credit of {naira(Number(r.qty) * Number(r.unit_price))}
+                            {' '}· the rest was paid at the time
+                          </span>
+                        )}
                       </span>
                       <span className={`tnum shrink-0 ${Number(r.still_owed) > 0.009 ? 'text-ink' : 'text-leaf'}`}>
                         {Number(r.still_owed) > 0.009 ? naira(r.still_owed) : 'paid'}
