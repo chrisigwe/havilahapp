@@ -3555,6 +3555,27 @@ export async function loadOverLimitCreditFlags(branchId, days = 14) {
   return data || []
 }
 
+// Stays whose departure date looks wrong: checked out BEFORE the booked
+// day and overpaid by whole nights, or AFTER it and owing whole nights
+// (Chris, 30 November 2026: "can I be alerted when guests are checked
+// out on the wrong dates?").
+//
+// Needs a look already carried both of ours under "Paid more than the
+// bill" and they were passed over twice, because that sentence reads as
+// a guest who paid too much rather than a date keyed a day out. This
+// says the thing worth acting on instead.
+//
+// GM and admin only, in the function itself as well as on the page.
+// Returns [] rather than throwing, like the other extra flag loaders:
+// one detector failing must not empty the whole page.
+export async function loadWrongCheckoutFlags(branchId, days = 14) {
+  const { data, error } = await supabase.rpc('review_wrong_checkout', {
+    p_branch: branchId, p_days: days,
+  })
+  if (error) return []
+  return data || []
+}
+
 export async function loadReviewFlags(branchId, days = 14) {
   const { data, error } = await supabase.rpc('review_flags', {
     p_branch: branchId, p_days: days,
