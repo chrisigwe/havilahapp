@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { naira, methodLabel, lagosToday, lagosDaysAgo, lagosTime, nightsBetween, partPaidNote, roomChargeDept, seesStayTimes, cyclesFor, friendlyStayError, addDays } from '../lib/format'
-import { billedToLabel, checkOutStay, loadFreeRooms, loadStayMoves, moveStayRoom, undoLastRoomMove, loadCustomers, linkCustomerToGuest, recordStayCredit, checkRepeatPayment, checkRepeatRepayment, deleteOrderItem, deleteStay, extendStayTo, loadBranchStaySettings, loadFolio, loadSponsorGuestIds, loadSponsorParties, moveRoomChargeDate, recordStayPayment, reopenStay, saveRepaymentByCredit, searchSimilarGuests, settleBilledToStays, unlinkCustomerFromGuest, updateOrderItem, updateOverstayFee, updateStayBillTo, updateStayDetails } from '../lib/data'
+import { billedToLabel, checkOutStay, loadFreeRooms, loadStayMoves, moveStayRoom, undoLastRoomMove, loadCustomers, linkCustomerToGuest, recordStayCredit, checkRepeatPayment, checkRepeatRepayment, deleteOrderItem, deleteStay, extendStayTo, loadBranchStaySettings, loadFolio, loadSponsorGuestIds, loadSponsorParties, cancelStay, moveRoomChargeDate, recordStayPayment, reopenStay, saveRepaymentByCredit, searchSimilarGuests, settleBilledToStays, unlinkCustomerFromGuest, updateOrderItem, updateOverstayFee, updateStayBillTo, updateStayDetails } from '../lib/data'
 import { useToast } from '../components/Toast'
 import PaymentMethodPicker, { paymentParts, paymentAllocated } from './PaymentMethodPicker'
 import FolioStatement from './FolioStatement'
@@ -29,6 +29,7 @@ export default function Folio({ boot, room, onClose, onChanged }) {
   // and offering "Account" there would record money that never arrived.
   const [sponsorIds, setSponsorIds] = useState(() => new Set())
   const [sponsorParties, setSponsorParties] = useState([])
+  const [cancelDraft, setCancelDraft] = useState(null)
   const toast = useToast()
   const [data, setData] = useState(null)
   const [branchSettings, setBranchSettings] = useState(null)
@@ -906,6 +907,65 @@ export default function Folio({ boot, room, onClose, onChanged }) {
       toast('Check-out undone — guest is back in the room', 'success')
       onChanged?.(); onClose()
     } catch (e) { toast(friendlyStayError(e), 'error') }
+    setBusy(false)
+  }
+
+  // The reasons are the ones the desk actually gives, in their words.
+  // "Room still occupied" is the common one and leads the list because
+  // it is what happens in a busy week: the guest booked, the person in
+  // the room would not leave, and the money goes back.
+  const CANCEL_REASONS = [
+    'Room still occupied',
+    'Guest changed their mind',
+    'Double booking',
+    'Other',
+  ]
+
+  function openCancel() {
+    // Everything paid, grouped by how it came in, is what goes back --
+    // in full, which is the house rule. The METHOD stays editable: a
+    // card payment from six weeks ago cannot be reversed on the
+    // terminal, so it goes back as cash or a transfer and the till
+    // figure has to follow what really happened.
+    const by = {}
+    for (const p of (payments || [])) {
+      const m = p.method || 'cash'
+      by[m] = (by[m] || 0) + Number(p.amount || 0)
+    }
+    setCancelDraft({
+      reason: CANCEL_REASONS[0], other: '',
+      lines: Object.entries(by)
+        .filter(([, amt]) => amt > 0.009)
+        .map(([method, amount]) => ({
+          method, amount: String(Math.round(amount * 100) / 100),
+          ref: crypto.randomUUID(),
+        })),
+    })
+  }
+
+  async function doCancelStay() {
+    if (!cancelDraft) return
+    const why = cancelDraft.reason === 'Other'
+      ? cancelDraft.other.trim() : cancelDraft.reason
+    if (!why) return
+    setBusy(true)
+    try {
+      await cancelStay({
+        stayId: room.stay_id,
+        reason: why,
+        // paid_on is left to the database, which uses today in Lagos.
+        // The screen never offers the payment's own date: these
+        // bookings are weeks old and that till is long closed.
+        refunds: cancelDraft.lines
+          .filter(l => Number(l.amount) > 0.009)
+          .map(l => ({ amount: Number(l.amount), method: l.method, client_ref: l.ref })),
+      })
+      const back = cancelDraft.lines.reduce((t, l) => t + Number(l.amount || 0), 0)
+      toast(back > 0.009 ? `Booking cancelled · ${naira(back)} refunded` : 'Booking cancelled',
+        'success')
+      setCancelDraft(null)
+      onChanged?.(); onClose()
+    } catch (e) { toast(friendlyStayError(e) || e.message, 'error') }
     setBusy(false)
   }
 
@@ -2063,6 +2123,15 @@ export default function Folio({ boot, room, onClose, onChanged }) {
             <span className="text-sm">Print guest statement</span>
             <span className="text-dim">&rsaquo;</span>
           </button>
+          {/* Only a booking nobody has checked into. A guest already in
+              the room who leaves is a checkout, not a cancellation. */}
+          {room.status === 'reserved' && (
+            <button onClick={openCancel}
+              className="w-full py-4 flex items-center justify-between text-left border-b border-line">
+              <span className="text-sm">Cancel booking and refund</span>
+              <span className="text-dim">&rsaquo;</span>
+            </button>
+          )}
           {is(staff.role, SUPERVISOR) && (
             <button onClick={() => setConfirmingDelete(true)}
               className="w-full py-4 flex items-center justify-between text-left">
@@ -2514,6 +2583,81 @@ export default function Folio({ boot, room, onClose, onChanged }) {
             {busy ? 'Checking out…' : `Check out on ${checkoutDate}`}
           </button>
           <button onClick={() => setCheckoutDate(null)} className="mt-3 w-full h-12 text-dim">Cancel</button>
+        </div>
+      )}
+
+      {cancelDraft && (
+        <div className="fixed inset-0 z-[60] bg-bg overflow-y-auto px-6 py-10">
+          <h2 className="text-2xl font-bold">Cancel this booking</h2>
+          <p className="text-dim mt-2">
+            {room.guest_name || 'Guest'} · Room {room.room_number}
+          </p>
+
+          <label className="block mt-6 text-dim text-sm">Why</label>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {CANCEL_REASONS.map(x => (
+              <button key={x} type="button"
+                onClick={() => setCancelDraft(d => ({ ...d, reason: x }))}
+                className={`py-3 px-3 rounded-xl border text-sm text-left ${
+                  cancelDraft.reason === x ? 'bg-amber text-bg border-amber font-semibold'
+                                           : 'border-line text-dim'}`}>
+                {x}
+              </button>
+            ))}
+          </div>
+          {cancelDraft.reason === 'Other' && (
+            <input value={cancelDraft.other} autoFocus
+              onChange={e => setCancelDraft(d => ({ ...d, other: e.target.value }))}
+              placeholder="Say what happened"
+              className="mt-2 w-full h-12 px-3 rounded-xl bg-surface border border-line" />
+          )}
+
+          <p className="text-dim text-xs mt-6 mb-1 uppercase tracking-wide">Refund</p>
+          {!cancelDraft.lines.length ? (
+            <p className="text-dim text-sm">
+              Nothing was paid on this booking, so there is nothing to refund.
+            </p>
+          ) : (
+            <>
+              {cancelDraft.lines.map((l, i) => (
+                <div key={l.ref} className="mt-2 rounded-xl border border-line bg-surface p-3">
+                  <div className="flex items-center gap-3">
+                    <input inputMode="decimal" value={l.amount}
+                      onChange={e => setCancelDraft(d => ({ ...d,
+                        lines: d.lines.map((x, j) => j === i ? { ...x, amount: e.target.value } : x) }))}
+                      className="h-12 flex-1 min-w-0 px-3 rounded-xl bg-raise border border-line tnum" />
+                  </div>
+                  <div className="mt-2 flex gap-2">
+                    {['cash', 'pos', 'transfer'].map(m => (
+                      <button key={m} type="button"
+                        onClick={() => setCancelDraft(d => ({ ...d,
+                          lines: d.lines.map((x, j) => j === i ? { ...x, method: m } : x) }))}
+                        className={`flex-1 py-2 rounded-xl border text-sm ${
+                          l.method === m ? 'bg-amber text-bg border-amber font-semibold'
+                                         : 'border-line text-dim'}`}>
+                        {methodLabel[m] || m}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              {/* The one thing people get wrong on an old booking. */}
+              <p className="text-dim text-xs mt-2">
+                This comes out of today&rsquo;s till, not the day they paid — that day
+                is already counted and closed. Change the method if the money is
+                not going back the way it came.
+              </p>
+            </>
+          )}
+
+          <button onClick={doCancelStay}
+            disabled={busy || (cancelDraft.reason === 'Other' && !cancelDraft.other.trim())}
+            className="mt-8 w-full h-16 rounded-2xl bg-clay text-bg text-xl font-bold disabled:opacity-40">
+            {busy ? 'Cancelling…' : 'Cancel the booking'}
+          </button>
+          <button onClick={() => setCancelDraft(null)} className="mt-3 w-full h-12 text-dim">
+            Leave it as it is
+          </button>
         </div>
       )}
 
