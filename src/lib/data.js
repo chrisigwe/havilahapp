@@ -2519,18 +2519,49 @@ export async function loadCheckoutsStillOwing(branchId) {
 
 export async function searchRecentCheckouts(branchId, query) {
   const since = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10)
-  const { data, error } = await supabase.from('stays')
-    .select(`id, check_in_date, scheduled_out, actual_out, checked_in_at, checked_out_at,
-             rooms(room_number), guests!guest_id(full_name)`)
+  const COLS = `id, check_in_date, scheduled_out, actual_out, checked_in_at, checked_out_at,
+             rooms(room_number), guests!guest_id(full_name)`
+  const recent = (sel) => supabase.from('stays').select(sel)
     .eq('branch_id', branchId).eq('status', 'checked_out')
     .gte('actual_out', since)
     .order('actual_out', { ascending: false }).limit(30)
-  if (error) throw error
-  if (!query) return data
-  const needle = query.toLowerCase()
-  return data.filter(s =>
-    s.rooms?.room_number?.toLowerCase().includes(needle) ||
-    s.guests?.full_name?.toLowerCase().includes(needle))
+
+  const q = String(query || '').trim()
+  if (!q) {
+    const { data, error } = await recent(COLS)
+    if (error) throw error
+    return data || []
+  }
+
+  // THE SEARCH IS ASKED OF THE DATABASE, not of the newest thirty rows.
+  //
+  // It used to fetch 30 and filter them here, so a stay older than the
+  // thirtieth most recent checkout could not be found by any search --
+  // while the screen said "last two weeks". On 30 November 2026 Pst.
+  // Joseph Nwafor, checked out of Awka on the 21st with a wrong
+  // departure date to correct, simply was not in the list. Awka passes
+  // thirty checkouts in well under a fortnight.
+  //
+  // Two queries rather than one, because the name and the room live in
+  // different embedded tables and PostgREST cannot OR across both in a
+  // single request. Each is limited in its own right, so a common
+  // needle still cannot drag the whole fortnight back.
+  const [byName, byRoom] = await Promise.all([
+    recent(COLS.replace('guests!guest_id(full_name)', 'guests!guest_id!inner(full_name)'))
+      .ilike('guests.full_name', `%${q}%`),
+    recent(COLS.replace('rooms(room_number)', 'rooms!inner(room_number)'))
+      .ilike('rooms.room_number', `%${q}%`),
+  ])
+  if (byName.error) throw byName.error
+  if (byRoom.error) throw byRoom.error
+
+  const seen = new Map()
+  for (const r of [...(byName.data || []), ...(byRoom.data || [])]) {
+    if (!seen.has(r.id)) seen.set(r.id, r)
+  }
+  return [...seen.values()]
+    .sort((a, b) => String(b.actual_out).localeCompare(String(a.actual_out)))
+    .slice(0, 30)
 }
 
 // A reserved guest has arrived: the stay becomes Occupied now. The database
