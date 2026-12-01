@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useToast } from '../components/Toast'
 import { amountOnly, lagosToday, methodLabel, naira, startingDept, stepMonth, tierLabel } from '../lib/format'
+import { partOnCreditNote, partOnCreditShort } from '../lib/credittext'
 import { ageByMonth, undatedRows } from '../lib/aging'
 import { monthLabel } from '../lib/months'
 import { splitRepaymentByCredit, applyMethods } from '../lib/creditsplit'
@@ -901,8 +902,10 @@ export default function Credit({ boot }) {
         const owed = by[k].reduce((t, r) => t + Number(r.still_owed), 0)
         out.push(`${monthLabel(k)} — ${naira(owed)}`)
         for (const r of by[k]) {
+          const partCredit = partOnCreditShort(r.qty, r.unit_price, r.amount, naira)
           out.push(`  ${day(r.taken_on)} · ${r.item}${r.qty ? ` ×${r.qty}` : ''}`
             + ` — ${naira(r.still_owed)}`
+            + (partCredit ? ` (${partCredit})` : '')
             + (Number(r.recovered) > 0.009 ? ` (${naira(r.recovered)} already paid)` : ''))
         }
       }
@@ -1037,11 +1040,9 @@ export default function Credit({ boot }) {
                             which printed the credit beside the whole
                             quantity and so quoted a price nobody charges.
                             Shown only when they differ. */}
-                        {Number(r.unit_price) > 0 && Number(r.qty) > 0
-                          && Number(r.qty) * Number(r.unit_price) > Number(r.amount || 0) + 0.009 && (
+                        {partOnCreditNote(r.qty, r.unit_price, r.amount, naira) && (
                           <span className="block text-xs text-dim">
-                            {naira(r.amount)} on credit of {naira(Number(r.qty) * Number(r.unit_price))}
-                            {' '}· the rest was paid at the time
+                            {partOnCreditNote(r.qty, r.unit_price, r.amount, naira)}
                           </span>
                         )}
                       </span>
@@ -2270,6 +2271,15 @@ export default function Credit({ boot }) {
                                       {r.dept || ''}
                                       {r.staff ? ` · ${r.staff}` : ''}
                                     </div>
+                                    {/* Without this the line reads
+                                        "16 × N500 ... N1,500": both
+                                        figures right, and together a
+                                        price nobody charges. */}
+                                    {partOnCreditNote(r.qty, r.unit_price, r.amount, naira) && (
+                                      <div className="text-dim text-xs tnum">
+                                        {partOnCreditNote(r.qty, r.unit_price, r.amount, naira)}
+                                      </div>
+                                    )}
                                     <div className={`text-sm font-semibold ${left <= 0.009 ? 'text-leaf' : 'text-clay'}`}>
                                       {left <= 0.009
                                         ? (r.cleared_on
@@ -2566,6 +2576,14 @@ export default function Credit({ boot }) {
                         {part && (
                           <span className="block text-dim text-xs tnum">
                             {naira(r.recovered)} of {naira(r.amount)} already paid
+                          </span>
+                        )}
+                        {/* Different thing from the line above: that is
+                            money repaid since, this is the part of the
+                            sale never put on credit at all. */}
+                        {partOnCreditNote(r.qty, r.unit_price, r.amount, naira) && (
+                          <span className="block text-dim text-xs tnum">
+                            {partOnCreditNote(r.qty, r.unit_price, r.amount, naira)}
                           </span>
                         )}
                       </td>
