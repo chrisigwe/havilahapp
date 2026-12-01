@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { naira, methodLabel, lagosToday, lagosDaysAgo, lagosTime, nightsBetween, partPaidNote, roomChargeDept, seesStayTimes, cyclesFor, friendlyStayError, addDays } from '../lib/format'
-import { billedToLabel, checkOutStay, loadFreeRooms, loadStayMoves, moveStayRoom, undoLastRoomMove, loadCustomers, linkCustomerToGuest, recordStayCredit, checkRepeatPayment, checkRepeatRepayment, deleteOrderItem, deleteStay, extendStayTo, loadBranchStaySettings, loadFolio, loadSponsorGuestIds, loadSponsorParties, cancelStay, moveRoomChargeDate, recordStayPayment, reopenStay, saveRepaymentByCredit, searchSimilarGuests, settleBilledToStays, unlinkCustomerFromGuest, updateOrderItem, updateOverstayFee, updateStayBillTo, updateStayDetails } from '../lib/data'
+import { billedToLabel, checkOutStay, loadFreeRooms, loadStayMoves, moveStayRoom, undoLastRoomMove, loadCustomers, linkCustomerToGuest, recordStayCredit, checkRepeatPayment, checkRepeatRepayment, deleteOrderItem, deleteStay, extendStayTo, loadBranchStaySettings, loadFolio, loadSponsorGuestIds, loadSponsorParties, cancelStay, markNoShow, carryDepositForward, loadGuestOpenBookings, moveRoomChargeDate, recordStayPayment, reopenStay, saveRepaymentByCredit, searchSimilarGuests, settleBilledToStays, unlinkCustomerFromGuest, updateOrderItem, updateOverstayFee, updateStayBillTo, updateStayDetails } from '../lib/data'
 import { useToast } from '../components/Toast'
 import PaymentMethodPicker, { paymentParts, paymentAllocated } from './PaymentMethodPicker'
 import FolioStatement from './FolioStatement'
@@ -30,6 +30,7 @@ export default function Folio({ boot, room, onClose, onChanged }) {
   const [sponsorIds, setSponsorIds] = useState(() => new Set())
   const [sponsorParties, setSponsorParties] = useState([])
   const [cancelDraft, setCancelDraft] = useState(null)
+  const [noShow, setNoShow] = useState(null)
   const toast = useToast()
   const [data, setData] = useState(null)
   const [branchSettings, setBranchSettings] = useState(null)
@@ -941,6 +942,52 @@ export default function Folio({ boot, room, onClose, onChanged }) {
           ref: crypto.randomUUID(),
         })),
     })
+  }
+
+  // A booking nobody turned up for. Marking it first is the urgent
+  // half -- it frees the room, which may be sellable tonight -- and
+  // what happens to the money is the question after.
+  async function doMarkNoShow() {
+    if (!noShow) return
+    setBusy(true)
+    try {
+      const res = await markNoShow({ stayId: room.stay_id, reason: noShow.reason })
+      const held = Number(res?.held || 0)
+      const others = held > 0.009
+        ? await loadGuestOpenBookings(staff.branch_id, stay?.guest_id, room.stay_id)
+        : []
+      setNoShow(n => ({ ...n, done: true, held, others }))
+      toast(held > 0.009
+        ? `Marked as a no-show · holding ${naira(held)}`
+        : 'Marked as a no-show', 'success')
+      onChanged?.()
+    } catch (e) { toast(friendlyStayError(e) || e.message, 'error') }
+    setBusy(false)
+  }
+
+  async function doCarryForward(target) {
+    if (!noShow) return
+    // Never more than that booking needs, and never more than is held:
+    // money left over stays where it is and the house keeps it, which
+    // is the rule rather than an edge case.
+    const owed = Math.max(0, Number(target.outstanding || 0))
+    const move = Math.min(Number(noShow.held || 0), owed || Number(noShow.held || 0))
+    if (!(move > 0.009)) return
+    setBusy(true)
+    try {
+      const res = await carryDepositForward({
+        fromStayId: room.stay_id, toStayId: target.stay_id, amount: move,
+      })
+      const left = Number(res?.left_on_the_booking || 0)
+      const others = left > 0.009
+        ? await loadGuestOpenBookings(staff.branch_id, stay?.guest_id, room.stay_id)
+        : []
+      setNoShow(n => ({ ...n, held: left, others }))
+      toast(`${naira(move)} moved to Room ${target.room_number || '—'}`
+        + (left > 0.009 ? ` · ${naira(left)} still held` : ''), 'success')
+      onChanged?.()
+    } catch (e) { toast(friendlyStayError(e) || e.message, 'error') }
+    setBusy(false)
   }
 
   async function doCancelStay() {
@@ -2123,6 +2170,18 @@ export default function Folio({ boot, room, onClose, onChanged }) {
             <span className="text-sm">Print guest statement</span>
             <span className="text-dim">&rsaquo;</span>
           </button>
+          {/* Their arrival day has come or gone and nothing has been
+              charged to the room. The overnight job marks a booking
+              occupied whether or not anybody walked in, so this has to
+              be offered on an occupied stay too. */}
+          {['reserved', 'occupied'].includes(room.status)
+            && checkIn && checkIn <= lagosToday() && !(orders || []).length && (
+            <button onClick={() => setNoShow({ reason: 'Did not arrive', done: false })}
+              className="w-full py-4 flex items-center justify-between text-left border-b border-line">
+              <span className="text-sm">Did not arrive</span>
+              <span className="text-dim">&rsaquo;</span>
+            </button>
+          )}
           {/* Only a booking nobody has checked into. A guest already in
               the room who leaves is a checkout, not a cancellation. */}
           {room.status === 'reserved' && (
@@ -2583,6 +2642,98 @@ export default function Folio({ boot, room, onClose, onChanged }) {
             {busy ? 'Checking out…' : `Check out on ${checkoutDate}`}
           </button>
           <button onClick={() => setCheckoutDate(null)} className="mt-3 w-full h-12 text-dim">Cancel</button>
+        </div>
+      )}
+
+      {noShow && (
+        <div className="fixed inset-0 z-[60] bg-bg overflow-y-auto px-6 py-10">
+          <h2 className="text-2xl font-bold">
+            {noShow.done ? 'Marked as a no-show' : 'They did not arrive?'}
+          </h2>
+          <p className="text-dim mt-2">
+            {room.guest_name || 'Guest'} · Room {room.room_number}
+            {checkIn ? ` · booked from ${checkIn}` : ''}
+          </p>
+
+          {!noShow.done ? (
+            <>
+              <p className="text-dim text-sm mt-3">
+                The room goes back on sale straight away, and the bill stops
+                growing. What they have already paid is dealt with next.
+              </p>
+              <label className="block mt-6 text-dim text-sm">Why</label>
+              <input value={noShow.reason}
+                onChange={e => setNoShow(n => ({ ...n, reason: e.target.value }))}
+                className="mt-1 w-full h-12 px-3 rounded-xl bg-surface border border-line" />
+              <button onClick={doMarkNoShow} disabled={busy}
+                className="mt-8 w-full h-16 rounded-2xl bg-amber text-bg text-xl font-bold disabled:opacity-40">
+                {busy ? 'Marking…' : 'They did not arrive'}
+              </button>
+              <button onClick={() => setNoShow(null)} className="mt-3 w-full h-12 text-dim">
+                Leave it as it is
+              </button>
+            </>
+          ) : Number(noShow.held) > 0.009 ? (
+            <>
+              <p className="mt-6 text-3xl font-extrabold tnum text-amber">
+                {naira(noShow.held)}
+              </p>
+              <p className="text-dim text-sm mt-1">
+                held on this booking. It is not refunded. Keep it, or put it on
+                another booking of theirs.
+              </p>
+
+              {!(noShow.others || []).length ? (
+                <p className="text-dim text-sm mt-5">
+                  They have no other booking open, so there is nowhere to move it.
+                  It stays here and the house keeps it.
+                </p>
+              ) : (
+                <>
+                  <p className="text-dim text-xs mt-6 mb-1 uppercase tracking-wide">
+                    Their other bookings
+                  </p>
+                  {noShow.others.map(o => (
+                    <button key={o.stay_id} type="button" disabled={busy}
+                      onClick={() => doCarryForward(o)}
+                      className="mt-2 w-full text-left rounded-xl border border-line bg-surface p-3
+                                 flex items-baseline justify-between gap-3 disabled:opacity-40">
+                      <span className="min-w-0">
+                        <span className="font-semibold">Room {o.room_number || '—'}</span>
+                        <span className="block text-dim text-xs">
+                          {o.check_in_date} to {o.scheduled_out}
+                        </span>
+                      </span>
+                      <span className="shrink-0 tnum text-sm">
+                        {Number(o.outstanding) > 0.009
+                          ? `owes ${naira(o.outstanding)}` : 'paid'}
+                      </span>
+                    </button>
+                  ))}
+                  <p className="text-dim text-xs mt-2">
+                    Tapping one moves what that booking owes, up to what is held.
+                    Anything left stays here and the house keeps it.
+                  </p>
+                </>
+              )}
+
+              <button onClick={() => { setNoShow(null); onClose() }} disabled={busy}
+                className="mt-8 w-full h-14 rounded-2xl border border-line text-ink font-semibold">
+                Keep {naira(noShow.held)} and finish
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="text-dim text-sm mt-4">
+                Nothing is held on this booking, so there is nothing to decide.
+                The room is back on sale.
+              </p>
+              <button onClick={() => { setNoShow(null); onClose() }}
+                className="mt-8 w-full h-14 rounded-2xl bg-amber text-bg font-bold">
+                Done
+              </button>
+            </>
+          )}
         </div>
       )}
 

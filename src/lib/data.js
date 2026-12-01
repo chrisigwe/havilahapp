@@ -2708,6 +2708,63 @@ export async function loadReceptionActivity(branchId, date) {
 // database level (is_supervisor()), confirmed against its real body
 // rather than assumed; the app-side role check below is just for
 // showing the right UI, not the actual security.
+// A guest who booked and never came (Chris, 1 December 2026).
+//
+// The overnight job activates reservations, so a no-show is already
+// `occupied` by the time anybody notices: the room cannot be sold, and
+// the folio bills it another night every day. Marking it closes both.
+// mark_no_show refuses before the arrival day and refuses if anything
+// was charged to the room -- food on the bill means somebody was in it,
+// and that is the only evidence there is.
+export async function markNoShow({ stayId, reason }) {
+  const { data, error } = await supabase.rpc('mark_no_show', {
+    p_stay: stayId, p_reason: reason || null,
+  })
+  if (error) throw error
+  return data
+}
+
+// The house keeps a no-show's money (Chris: no refunds). For a regular
+// it can go onto their next booking instead. Whatever is NOT moved
+// stays on the no-show, which bills exactly what it holds -- so "keep
+// it" and "carry it forward" are the same operation with a different
+// amount, and a part-carry needs no third rule.
+//
+// The money keeps its own date, method and receiver wherever it lands.
+// It arrived when it arrived and that till is closed; only what it
+// settles changes.
+export async function carryDepositForward({ fromStayId, toStayId, amount }) {
+  const { data, error } = await supabase.rpc('carry_deposit_forward', {
+    p_from: fromStayId, p_to: toStayId, p_amount: amount,
+  })
+  if (error) throw error
+  return data
+}
+
+// This guest's other bookings that are still open, with what each
+// owes, for the screen that asks where the money should go.
+//
+// Two queries: v_stay_folio is a VIEW and PostgREST cannot resolve an
+// embed from a view back to its source, so the room numbers are looked
+// up separately rather than joined.
+export async function loadGuestOpenBookings(branchId, guestId, exceptStayId) {
+  if (!branchId || !guestId) return []
+  const { data, error } = await supabase.from('v_stay_folio')
+    .select('stay_id, room_id, check_in_date, scheduled_out, status, total_due, total_paid, outstanding')
+    .eq('branch_id', branchId).eq('guest_id', guestId)
+    .in('status', ['reserved', 'occupied'])
+    .order('check_in_date', { ascending: true })
+  if (error) throw error
+  const rows = (data || []).filter(r => r.stay_id !== exceptStayId)
+  if (!rows.length) return []
+  const ids = [...new Set(rows.map(r => r.room_id).filter(Boolean))]
+  const { data: rooms } = ids.length
+    ? await supabase.from('rooms').select('id, room_number').in('id', ids)
+    : { data: [] }
+  const byId = new Map((rooms || []).map(r => [r.id, r.room_number]))
+  return rows.map(r => ({ ...r, room_number: byId.get(r.room_id) || null }))
+}
+
 // A booking cancelled, with the guest's money handed back.
 //
 // Chris, 30 November 2026: "During busy periods it is common for guests
