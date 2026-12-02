@@ -368,3 +368,23 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover { opacity:
 /* A gold hairline along the top of the tab bar's capsule. The capsule
    is the child that slides, so the line travels with it. */
 .xmas .hv-tabbar > * { border-top-color: #6b5524; }
+
+/* Laptop and desktop have no top bar and no tab bar — both are
+   lg:hidden, and the nav lives in a left sidebar instead. So the two
+   lines above decorate nothing on a desktop screen, and only the token
+   shift above came through, which is far too quiet to read as anything.
+   The sidebar's right edge is the same structural line the mobile
+   ribbon sits on: the boundary of the nav, where nobody reads a number.
+   So the ribbon stands up and runs down it. The border it replaces goes
+   transparent, so what you see is one 3px ribbon and not a ribbon with
+   a stray hairline beside it. */
+.xmas .hv-rail { border-right-color: transparent; }
+.xmas .hv-rail::after {
+  content: "";
+  position: absolute;
+  top: 0; bottom: 0;
+  right: -1px;              /* reaches over the 1px border it replaced */
+  width: 3px;
+  background: linear-gradient(180deg,
+    #c2453a 0 33.33%, #e8b04d 33.33% 66.66%, #4f8c62 66.66% 100%);
+}

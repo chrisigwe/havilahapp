@@ -237,13 +237,26 @@ export default function Shell({ staff, tab, onTab, children,
       {/* Laptop and desktop: the tabs live in a left sidebar instead of the
           floating bar. Same tabs, same More items, same badges — taken from
           the same lists, so the two layouts cannot drift apart. */}
-      <aside className="hidden lg:flex fixed inset-y-0 left-0 w-60 flex-col border-r border-line bg-surface/40 z-30">
+      <aside className="hidden lg:flex fixed inset-y-0 left-0 w-60 flex-col border-r border-line bg-surface/40 z-30 hv-rail">
         <div className="px-5 pt-6 pb-4">
           <div className="flex items-center gap-2">
             <Logo className="w-6 h-6 shrink-0" />
             <span className="font-bold text-xl">Havilah</span>
+            {/* The same star the phone shows beside the page title. On a
+                desktop screen the page title has no bar of its own, so it
+                sits beside the wordmark instead — the one place on this
+                layout that is always on screen. */}
+            {yule && (
+              <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"
+                className="shrink-0">
+                <path d="M12 2l2.1 6.5H21l-5.5 4 2.1 6.5L12 15l-5.6 4 2.1-6.5-5.5-4h6.9z"
+                  fill="currentColor" className="text-amber" />
+              </svg>
+            )}
           </div>
-          <div className="text-dim text-sm mt-1 truncate">{staff.full_name}</div>
+          <div className="text-dim text-sm mt-1 truncate">
+            {staff.full_name}{yule ? ' · Merry Christmas' : ''}
+          </div>
           {branches.length > 1 && (
             <select value={viewBranch || ''} onChange={e => onBranch(e.target.value)}
               className="mt-3 w-full h-9 px-2 rounded-lg bg-surface border border-line text-sm">
