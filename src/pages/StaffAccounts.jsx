@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { SUPERVISOR, is } from '../lib/roles'
-import { loadStaffAccounts, resetStaffPassword, deactivateStaff, createStaffLogin } from '../lib/data'
+import { loadStaffAccounts, resetStaffPassword, deactivateStaff, createStaffLogin, setStaffDepartments } from '../lib/data'
 import { heldBy, holderOn, otherLines } from '../lib/holders'
 import { lagosToday } from '../lib/format'
 import { useToast } from '../components/Toast'
@@ -39,6 +39,7 @@ export default function StaffAccounts({ boot }) {
   // answer a question nobody put.
   const [asOf, setAsOf] = useState('')
   const [adding, setAdding] = useState(null)
+  const [depts, setDepts] = useState(null)
 
   const refresh = useCallback(() => {
     loadStaffAccounts(staff.branch_id)
@@ -77,6 +78,18 @@ export default function StaffAccounts({ boot }) {
   const dShort = (d) => (d ? new Date(d + 'T12:00:00')
     .toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
 
+  // Roles that record money or stock against a department. For these,
+  // "every department" is not a sensible answer, so at least one must
+  // be ticked — the same rule the add form has always had.
+  const NEEDS_DEPT = ['bar', 'front_desk', 'storekeeper']
+  const deptName = (id) => (locations || []).find(l => l.id === id)?.name || 'a department'
+  // The sentence the whole screen turns on: no rows means every
+  // department. Said in words on the row, so nobody has to know the
+  // table to read the screen.
+  const coversText = (ids) => (!ids || !ids.length)
+    ? 'every department'
+    : [...ids].map(deptName).sort((a, b) => a.localeCompare(b)).join(', ')
+
   // One account. Drawn the same whether it is on or off, because the
   // history is the point and a switched-off account still has one.
   const accountRow = (r) => {
@@ -93,6 +106,17 @@ export default function StaffAccounts({ boot }) {
             {r.role.replace('_', ' ')}
           </span>
         </div>
+
+        {/* What this login may actually see and record. It was not on
+            the screen at all until 3 December 2026, so the only way to
+            know was to read the table. Amber when it covers everything
+            and the role is one that records money or stock, because
+            that is almost always an account made without a department
+            rather than a decision anybody took. */}
+        <p className={`text-sm mt-0.5 ${!r.departments?.length && NEEDS_DEPT.includes(r.role)
+                        ? 'text-amber' : 'text-dim'}`}>
+          Covers {coversText(r.departments)}
+        </p>
 
         {asOf && (
           <p className={`text-sm mt-1 ${then ? 'text-leaf' : 'text-dim'}`}>
@@ -131,6 +155,11 @@ export default function StaffAccounts({ boot }) {
                          text-sm font-semibold leading-tight">
               Hand over / change password
             </button>
+            <button onClick={() => setDepts({ row: r, picked: [...(r.departments || [])] })}
+              className="min-h-9 px-3 py-1.5 rounded-lg border border-line text-ink
+                         text-sm font-semibold leading-tight">
+              Change departments
+            </button>
             <button onClick={() => setConfirmOff(r)}
               className="min-h-9 px-3 py-1.5 rounded-lg border border-clay text-clay
                          text-sm font-semibold leading-tight">
@@ -158,14 +187,44 @@ export default function StaffAccounts({ boot }) {
   async function doAdd() {
     const d = adding
     if (!d) return
+    const picked = d.locationIds || []
     setBusy(true)
     try {
+      // The login is created with the FIRST department, then the rest
+      // are added. Two calls on purpose: create-staff-login takes one
+      // department and unwinds the whole account if it cannot be set,
+      // and that guarantee is worth more than saving a round trip. The
+      // failure direction is the safe one — if the second call fails
+      // the account exists covering ONE department, never all of them,
+      // and the message below says exactly that instead of leaving the
+      // GM to guess what got made.
       const out = await createStaffLogin({
         branchId: staff.branch_id, fullName: d.fullName.trim(), email: d.email.trim(),
-        password: d.password, role: d.role, defaultLocationId: d.locationId || null,
+        password: d.password, role: d.role, defaultLocationId: picked[0] || null,
       })
+      if (picked.length > 1) {
+        try {
+          await setStaffDepartments(out.staff.id, picked)
+        } catch (e) {
+          toast(`${out.staff.full_name} was created but covers only ${deptName(picked[0])}`
+                + ` — add the rest with "Change departments" (${e.message})`, 'error')
+          setAdding(null); refresh(); setBusy(false); return
+        }
+      }
       toast(`${out.staff.full_name} can now sign in as ${out.email}`, 'success')
       setAdding(null); refresh()
+    } catch (e) { toast(e.message, 'error') }
+    setBusy(false)
+  }
+
+  async function doSaveDepts() {
+    const d = depts
+    if (!d) return
+    setBusy(true)
+    try {
+      const now = await setStaffDepartments(d.row.id, d.picked)
+      toast(`${d.row.full_name} now covers ${coversText(now)}`, 'success')
+      setDepts(null); refresh()
     } catch (e) { toast(e.message, 'error') }
     setBusy(false)
   }
@@ -203,7 +262,7 @@ export default function StaffAccounts({ boot }) {
 
       <button
         onClick={() => setAdding({ fullName: '', email: '', password: '', role: 'bar',
-                                   locationId: '', touchedEmail: false })}
+                                   locationIds: [], touchedEmail: false })}
         className="w-full h-12 rounded-xl border border-leaf text-leaf font-semibold mb-3">
         Add a login
       </button>
@@ -268,7 +327,7 @@ export default function StaffAccounts({ boot }) {
             <input value={adding.fullName} autoComplete="off"
               onChange={e => setAdding(a => ({
                 ...a, fullName: e.target.value,
-                email: a.touchedEmail ? a.email : suggestEmail(e.target.value, a.locationId) }))}
+                email: a.touchedEmail ? a.email : suggestEmail(e.target.value, (a.locationIds || [])[0]) }))}
               className="mt-1 h-12 w-full px-3 rounded-xl bg-surface border border-line" />
             <p className="text-dim text-xs mt-1">
               This is the name every entry they make will carry.
@@ -292,21 +351,38 @@ export default function StaffAccounts({ boot }) {
             {!!(locations || []).length && (
               <>
                 <label className="block text-dim text-sm mt-4">
-                  Which department?{' '}
-                  {needsDept && <span className="text-amber">Required</span>}
+                  Which departments?{' '}
+                  {needsDept && <span className="text-amber">At least one</span>}
                 </label>
-                <select value={adding.locationId}
-                  onChange={e => setAdding(a => ({
-                    ...a, locationId: e.target.value,
-                    email: a.touchedEmail ? a.email : suggestEmail(a.fullName, e.target.value) }))}
-                  className="mt-1 h-12 w-full px-3 rounded-xl bg-surface border border-line">
-                  <option value="">
-                    {needsDept ? 'Choose one' : 'No particular one'}
-                  </option>
-                  {(locations || []).map(l => (
-                    <option key={l.id} value={l.id}>{l.name}</option>
-                  ))}
-                </select>
+                {/* Ticks, not a picker. Reception also takes care of the
+                    Minimart (Chris, 3 December 2026), and one person
+                    covering two departments is ordinary here. */}
+                <div className="mt-1 rounded-xl bg-surface border border-line divide-y divide-line">
+                  {(locations || []).map(l => {
+                    const on = (adding.locationIds || []).includes(l.id)
+                    return (
+                      <label key={l.id} className="flex items-center gap-3 px-3 h-12 cursor-pointer">
+                        <input type="checkbox" checked={on}
+                          onChange={() => setAdding(a => {
+                            const next = on
+                              ? (a.locationIds || []).filter(x => x !== l.id)
+                              : [...(a.locationIds || []), l.id]
+                            return { ...a, locationIds: next,
+                              email: a.touchedEmail ? a.email : suggestEmail(a.fullName, next[0]) }
+                          })}
+                          className="w-5 h-5 accent-amber shrink-0" />
+                        <span>{l.name}</span>
+                      </label>
+                    )
+                  })}
+                </div>
+                <p className="text-dim text-xs mt-1">
+                  {(adding.locationIds || []).length
+                    ? `Covers ${coversText(adding.locationIds)}.`
+                    : needsDept
+                      ? 'Pick the ones this person records for.'
+                      : 'Nothing ticked means every department — right for a manager or an auditor.'}
+                </p>
               </>
             )}
 
@@ -330,10 +406,74 @@ export default function StaffAccounts({ boot }) {
             <button onClick={doAdd}
               disabled={busy || !adding.fullName.trim() || !adding.email.trim()
                         || adding.password.length < 8
-                        || (needsDept && !adding.locationId)}
+                        || (needsDept && !(adding.locationIds || []).length)}
               className="mt-6 w-full h-14 rounded-2xl bg-leaf text-bg text-lg font-bold disabled:opacity-40">
               {busy ? 'Creating…' : 'Create the login'}
             </button>
+          </div>
+        </div>
+      ) })()}
+
+      {depts && (() => {
+        const needsDept = NEEDS_DEPT.includes(depts.row.role)
+        const none = !depts.picked.length
+        const before = coversText(depts.row.departments)
+        const after = coversText(depts.picked)
+        return (
+        <div className="fixed inset-0 z-50 bg-bg overflow-y-auto">
+          <div className="px-5 py-6">
+            <button onClick={() => setDepts(null)} className="text-dim">Back</button>
+            <h2 className="mt-3 text-2xl font-bold">{depts.row.full_name}</h2>
+            <p className="text-dim text-sm mt-1">
+              Which departments this login may see and record for. One person can
+              cover more than one — Reception also takes care of the Minimart.
+            </p>
+
+            <div className="mt-4 rounded-xl bg-surface border border-line divide-y divide-line">
+              {(locations || []).map(l => {
+                const on = depts.picked.includes(l.id)
+                return (
+                  <label key={l.id} className="flex items-center gap-3 px-3 h-12 cursor-pointer">
+                    <input type="checkbox" checked={on}
+                      onChange={() => setDepts(d => ({ ...d,
+                        picked: on ? d.picked.filter(x => x !== l.id) : [...d.picked, l.id] }))}
+                      className="w-5 h-5 accent-amber shrink-0" />
+                    <span>{l.name}</span>
+                  </label>
+                )
+              })}
+            </div>
+
+            {/* The one thing on this screen that can catch somebody out.
+                Unticking everything does not take access away, it gives
+                all of it — that is what the policies do with no rows,
+                and it is the opposite of what unticking looks like. So
+                it is said here, before saving, and in clay when the role
+                is one that records money or stock. */}
+            {none && (
+              <Notice tone={needsDept ? 'problem' : 'warn'} className="mt-3">
+                Nothing ticked means <strong>every department</strong>. That is how the
+                rules read an account with no department — it is not the same as
+                taking access away.
+                {needsDept && ' For somebody who records money or stock, tick the ones they work in.'}
+              </Notice>
+            )}
+
+            {before !== after && !none && (
+              <p className="text-dim text-sm mt-3">
+                Covers {before} now. Saving makes it {after}.
+              </p>
+            )}
+
+            <button onClick={doSaveDepts}
+              disabled={busy || (needsDept && none) || before === after}
+              className="mt-6 w-full h-14 rounded-2xl bg-leaf text-bg text-lg font-bold disabled:opacity-40">
+              {busy ? 'Saving…' : before === after ? 'Nothing changed' : 'Save the departments'}
+            </button>
+            <p className="text-dim text-xs mt-2">
+              The change is dated and recorded on this account, the same way a
+              hand-over is.
+            </p>
           </div>
         </div>
       ) })()}
