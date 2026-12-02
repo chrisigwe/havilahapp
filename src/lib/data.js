@@ -4497,12 +4497,47 @@ export async function findSimilarCustomers(branchId, name) {
 // moment somebody would want it: the record of who held the Chef login
 // in November lives on the account, and switching the account off took
 // the record off the screen with it.
+// staff_locations comes with it (3 December 2026). The page could not
+// say which departments a login covered, so the only way to find out
+// was to read the table — and the GM is the one person who has to know,
+// because that row is what the policies read. `departments` is the
+// location ids; an EMPTY array means every department, which is the
+// rule the policies apply and the one thing about this screen that can
+// surprise someone.
 export async function loadStaffAccounts(branchId) {
   const { data, error } = await supabase.from('staff')
-    .select('id, full_name, role, is_active, note')
+    .select('id, full_name, role, is_active, note, default_location_id, staff_locations(location_id)')
     .eq('branch_id', branchId)
     .order('is_active', { ascending: false }).order('role').order('full_name')
   if (error) throw error
+  return (data || []).map(({ staff_locations, ...r }) => ({
+    ...r, departments: (staff_locations || []).map(l => l.location_id),
+  }))
+}
+
+// Change which departments a login covers.
+//
+// Chris, 3 December 2026: "Reception also takes care of Minimart, so
+// allow choosing both dept like Kate's account."
+//
+// On the server, because staff_locations is not a label — it is what
+// every policy reads to decide what this login may see and record. The
+// function checks the caller is an active GM or admin, refuses gm/admin
+// targets, refuses a department from another branch, keeps
+// default_location_id pointing at something the person still covers,
+// and writes a dated line into the account's note so the change shows
+// on the row afterwards like a hand-over does.
+//
+// Passing an empty list means EVERY department. That is the existing
+// rule in the policies, not a new one, and the screen says so plainly
+// before anyone saves it.
+export async function setStaffDepartments(staffId, locationIds) {
+  const { data, error } = await supabase.rpc('set_staff_departments', {
+    p_staff: staffId, p_locations: locationIds,
+  })
+  if (error) throw error
+  // The function returns what is actually in staff_locations after the
+  // write, not what was asked for, so the toast names the real state.
   return data || []
 }
 
