@@ -916,12 +916,27 @@ export default function SalesEntry({ boot }) {
     } catch (e) { toast('Not undone: ' + e.message, 'error') }
   }
 
-  // finding 4: warn before recording more than the location holds
+  // STOPS, where it used to ask "Record anyway?" and let it through
+  // (Chris, 2 December 2026: "we do not want minus stock").
+  //
+  // The database refuses it now -- trg_no_negative_stock, SQLSTATE
+  // NOSTK -- so a confirm here would only buy a raw database error at
+  // the end of a payment sheet. Better to say it before the money is
+  // keyed, and say what to do.
+  //
+  // The remedy depends on what is short. A shot with a bottle on this
+  // bar has its own prompt and never reaches here. Anything else is
+  // stock that came in and was not keyed, which is the storekeeper's
+  // to record -- and until he does, the sale cannot be saved, which is
+  // the cost of the floor and worth knowing out loud.
   function startPayment() {
     const over = basket.filter(l => l.item && l.qty > onHand(l.item.id, l.locationId))
     if (over.length) {
-      const names = over.map(l => `${l.item.name} (${onHand(l.item.id, l.locationId)} left, selling ${l.qty})`).join('\n')
-      if (!window.confirm(`More than the shelf shows:\n\n${names}\n\nRecord anyway?`)) return
+      const names = over.map(l =>
+        `${l.item.name} — ${onHand(l.item.id, l.locationId)} here, selling ${l.qty}`).join('\n')
+      toast(`Not enough on this ${isReception ? 'desk' : 'bar'}:\n${names}\n`
+        + 'Ask the storekeeper to record what came in, or change the quantity.', 'error')
+      return
     }
     // Rushing fat-finger check: a quantity far above what this item usually
     // sells in a day is more often a typo (12 instead of 2) than a sale.
@@ -1115,7 +1130,16 @@ export default function SalesEntry({ boot }) {
       setBasket([]); setPaying(null); setDefaultTier('general'); refresh(); flush()
     } catch (e) {
       if (e.partial) { setBasket([]); setPaying(null); refresh() }
-      toast((e.partial ? '' : 'Not saved: ') + e.message, 'error')
+      // NOSTK is the stock floor. Matched on the code, never the
+      // wording: the closed-day rule was silently disarmed once by a
+      // reworded message. The database's own sentence already names
+      // the item, the department and the figures, so it is shown as
+      // it comes rather than replaced with something vaguer.
+      const floor = e?.code === 'NOSTK' || /NOSTK/.test(e?.code || '')
+      toast(floor
+        ? `${e.message}\nAsk the storekeeper to record what came in, then save again.`
+        : (e.partial ? '' : 'Not saved: ') + e.message, 'error')
+      if (floor) refresh()
     }
     setBusy(false)
   }
