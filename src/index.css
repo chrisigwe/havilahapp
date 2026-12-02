@@ -363,7 +363,15 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover { opacity:
   background: linear-gradient(90deg,
     #c2453a 0 33.33%, #e8b04d 33.33% 66.66%, #4f8c62 66.66% 100%);
 }
-.xmas .hv-nav { position: relative; }
+/* NO `position` here. .hv-nav is `position: sticky`, and sticky is
+   already a positioned value, so the ::after above is contained by it
+   with no help. A `position: relative` sat here from 2 December until
+   Chris found it the same evening: it overrode the sticky, the bar
+   stopped sticking for the whole of December, and the Staff of the
+   Month banner — sticky at top: var(--hv-bar) — went on pinning and
+   hung in mid-air with the sales list sliding behind it. A seasonal
+   theme changes colours. It does not touch layout. tools/seasoncss
+   .test.mjs now fails if anything under .xmas does. */
 
 /* A gold hairline along the top of the tab bar's capsule. The capsule
    is the child that slides, so the line travels with it. */
