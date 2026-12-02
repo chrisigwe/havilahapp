@@ -106,7 +106,13 @@ export default function Supplies({ boot }) {
       await recordSuppliesUse(locId, lines, note.trim(), usedBy.trim() || null)
       toast('Recorded', 'success')
       setLines([]); setNote(''); setUsedBy(''); refresh()
-    } catch (e) { toast('Not saved: ' + e.message, 'error') }
+    } catch (e) {
+      // The stock floor, matched on its code rather than its wording.
+      const floor = e?.code === 'NOSTK' || /NOSTK/.test(e?.code || '')
+      toast(floor ? `${e.message}\nThe Store has to record what came in first.`
+                  : 'Not saved: ' + e.message, 'error')
+      if (floor) refresh()
+    }
     setBusy(false)
   }
 
@@ -192,13 +198,22 @@ export default function Supplies({ boot }) {
               <textarea value={note} onChange={e => setNote(e.target.value)} rows={2}
                 placeholder="What was it used for? (required)"
                 className="w-full px-4 py-3 rounded-xl bg-surface border border-line placeholder:text-dim" />
+              {/* It used to say "It will still save" and it did, which
+                  is how Rice reached minus 27 at the Restaurant. Since
+                  2 December the database refuses it outright
+                  (trg_no_negative_stock), so the screen says no here
+                  rather than letting someone fill a sheet and lose it
+                  to an error at the end. */}
               {!!over.length && (
                 <p className="text-clay text-sm mt-2">
-                  More than is held here: {over.map(l => l.item.name).join(', ')}. It will still save, and the
-                  auditor will see it. Check the quantity, or ask the Store whether supplies were sent.
+                  More than is held here: {over.map(l =>
+                    `${l.item.name} (${onHand(l.item.id)} left)`).join(', ')}.
+                  Check the quantity, or ask the Store whether supplies were sent —
+                  if they came and nobody recorded them, the Store has to record
+                  them before this will save.
                 </p>
               )}
-              <button onClick={save} disabled={busy || !lines.length}
+              <button onClick={save} disabled={busy || !lines.length || !!over.length}
                 className="mt-2 w-full h-12 rounded-xl bg-amber text-bg font-bold disabled:opacity-40">
                 {busy ? 'Saving…' : `Record use${lines.length ? ` (${lines.length})` : ''}`}
               </button>
