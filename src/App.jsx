@@ -10,6 +10,8 @@ import DailySales from './pages/DailySales'
 import RoomBoard from './pages/RoomBoard'
 import StaySettings from './pages/StaySettings'
 import { audioReady, pulseAlert, setAppBadge, unlockAudio } from './lib/alert'
+import { isChristmas, SEASON_CLASS } from './lib/season'
+import { lagosToday } from './lib/format'
 import Catalog from './pages/Catalog'
 import Payroll from './pages/Payroll'
 import StaffAccounts from './pages/StaffAccounts'
@@ -43,6 +45,20 @@ import { startPresence } from './lib/presence'
 import { tracked } from './lib/loadfail'
 
 export default function App() {
+  // Christmas, 1-26 December, decided from the Lagos date and put on
+  // <html> so every token in index.css changes at once. Checked again
+  // every half hour because a phone at the front desk is left open for
+  // days: without it, a screen opened on the 26th would still be
+  // wearing a ribbon on the 28th. Nothing else in the app knows the
+  // season exists.
+  useEffect(() => {
+    const dress = () => document.documentElement.classList
+      .toggle(SEASON_CLASS, isChristmas(lagosToday()))
+    dress()
+    const t = setInterval(dress, 1800000)
+    return () => clearInterval(t)
+  }, [])
+
   const [session, setSession] = useState(undefined) // undefined = loading
   const [identity, setIdentity] = useState(undefined) // undefined = not loaded yet, null = no session, false = session but no staff row
   const [boot, setBoot] = useState(null)

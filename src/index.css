@@ -329,3 +329,42 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover { opacity:
 @media (prefers-reduced-motion: reduce) {
   .hv-nav-title { transform: none; }
 }
+
+/* ---------------------------------------------------------------
+   Christmas, 1–26 December (Chris, 2 December 2026).
+
+   ONE class on <html> and every token below changes at once, so no
+   screen is edited for the season and nothing can be left behind in
+   January. src/lib/season.js decides, from the Lagos date, and
+   App.jsx puts the class on.
+
+   THE RULE THIS OBEYS: red already means MONEY OWED in this app — on
+   Credit, on a folio, on Needs a look. The Christmas red appears only
+   in the ribbon under the top bar. Never on a card, a figure, a chip
+   or a button. A barman at eleven at night must never have to work
+   out whether a red thing is a debt or a decoration.
+   --------------------------------------------------------------- */
+.xmas {
+  --color-bg: #0d1411;       /* a shade deeper, so gold lifts at night */
+  --color-surface: #18211c;
+  --color-raise: #212c26;
+  --color-line: #2b3a31;
+  --color-amber: #e8b04d;    /* amber warmed to gold */
+  --color-amber-deep: #c08f2f;
+}
+
+/* The whole decoration: three bands, three pixels, under the top bar,
+   where nobody reads a number. */
+.xmas .hv-nav::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg,
+    #c2453a 0 33.33%, #e8b04d 33.33% 66.66%, #4f8c62 66.66% 100%);
+}
+.xmas .hv-nav { position: relative; }
+
+/* A gold hairline along the top of the tab bar's capsule. The capsule
+   is the child that slides, so the line travels with it. */
+.xmas .hv-tabbar > * { border-top-color: #6b5524; }

@@ -7,6 +7,8 @@ import StaffOfMonthBanner from './StaffOfMonthBanner'
 import ReservationBanner from './ReservationBanner'
 import NavIcon from './NavIcon'
 import { tabsFor, countBadgeTabFor } from '../lib/tabs'
+import { isChristmas } from '../lib/season'
+import { lagosToday } from '../lib/format'
 import ReadOnlyBanner from './ReadOnlyBanner'
 import LoadFailures from './LoadFailures'
 import RefusedWrites from './RefusedWrites'
@@ -214,6 +216,10 @@ export default function Shell({ staff, tab, onTab, children,
   // 2026). An empty title rendered no large title and an empty compact
   // one, so the whole bar read as missing — which is what Android showed.
   // A page the two lists do not name is a gap worth seeing, not hiding.
+  // 1-26 December. The class on <html> does the colours; these two
+  // marks are the only markup the season adds, and both sit beside the
+  // title where no figure is read.
+  const yule = isChristmas(lagosToday())
   const pageTitle = tabs.find(([k]) => k === tab)?.[1]
     || moreItems.find(i => i.key === tab)?.label
     || (tab ? tab.charAt(0).toUpperCase() + tab.slice(1) : 'Havilah')
@@ -340,10 +346,21 @@ export default function Shell({ staff, tab, onTab, children,
               clearly the page's title and still the largest thing on the
               screen, without taking a third of a phone's first view
               before any content starts. */}
-          <h1 className="text-[1.6rem] leading-tight font-extrabold tracking-tight truncate">
-            {pageTitle}
-          </h1>
-          <p className="text-dim text-sm truncate">{staff.full_name}</p>
+          <div className="flex items-baseline gap-2 min-w-0">
+            <h1 className="text-[1.6rem] leading-tight font-extrabold tracking-tight truncate min-w-0">
+              {pageTitle}
+            </h1>
+            {yule && (
+              <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"
+                className="shrink-0 self-center">
+                <path d="M12 2l2.1 6.5H21l-5.5 4 2.1 6.5L12 15l-5.6 4 2.1-6.5-5.5-4h6.9z"
+                  fill="currentColor" className="text-amber" />
+              </svg>
+            )}
+          </div>
+          <p className="text-dim text-sm truncate">
+            {staff.full_name}{yule ? ' · Merry Christmas' : ''}
+          </p>
         </div>
       )}
       <div className="lg:pl-60">
