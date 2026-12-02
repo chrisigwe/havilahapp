@@ -28,6 +28,13 @@ const PATHS = {
   payroll: <path d="M3 7a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7Zm9 2.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5ZM6 10v.01M18 14v.01" />,
   // Staff accounts: two people.
   staffaccounts: <path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 20a6.5 6.5 0 0 1 13 0M17 5.2a3.5 3.5 0 0 1 0 6.6M18.5 14a6.5 6.5 0 0 1 3 6" />,
+  // Sponsors: an institution — a roof over columns. UNIZIK and the
+  // companies that pay for their people's stays are organisations, not
+  // people, so this is deliberately not the two-people glyph above it.
+  // It had no icon at all until now: the key changed from organizations
+  // to sponsors in the rename and NavIcon returns null for a key it does
+  // not know, so the row simply lost its picture without a word.
+  sponsors: <path d="M3 9.5l9-5 9 5M3.5 20.5h17M7 12.5v5.5M12 12.5v5.5M17 12.5v5.5" />,
   // Settings: sliders.
   staysettings: <path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5" />,
   // Supplies used: a bottle (detergent, oil) with a label line.
