@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useToast } from '../components/Toast'
-import { amountOnly, lagosToday, methodLabel, naira, startingDept, stepMonth, tierLabel } from '../lib/format'
+import { amountOnly, lagosToday, methodLabel, naira, startingDept, stepMonth, tierLabel, methodName } from '../lib/format'
 import { partOnCreditNote, partOnCreditShort } from '../lib/credittext'
 import { ageByMonth, undatedRows } from '../lib/aging'
 import { monthLabel } from '../lib/months'
@@ -1528,7 +1528,7 @@ export default function Credit({ boot }) {
                   <span className="tnum font-bold text-amber">{naira(r.amount)}</span>
                 </div>
                 <div className="text-dim text-sm">
-                  {r.department ? `${r.department} · ` : ''}{methodLabel[r.method] || r.method}
+                  {r.department ? `${r.department} · ` : ''}{methodName(r.method)}
                   {' · '}for {r.paid_on}, {r.days_late} days ago
                 </div>
                 <div className="text-dim text-sm">taken by {r.submitted_by || 'someone'}</div>
@@ -2652,7 +2652,7 @@ export default function Credit({ boot }) {
                     <tr key={r.id}>
                       <td className="tnum">{r.paid_on?.slice(5)}</td>
                       <td>
-                        {methodLabel[r.method] || r.method}
+                        {methodName(r.method)}
                         <span className="block text-dim text-xs mt-0.5 sm:hidden print:hidden">
                           {[locById[r.location_id]?.name,
                             r.taken_by && `taken by ${r.taken_by}`, r.note]
@@ -2762,7 +2762,7 @@ export default function Credit({ boot }) {
               })),
               creditTotal: shownStmt.totalOwed,
               payments: shownStmt.recent.map(r => ({
-                date: r.paid_on?.slice(5) || '', method: methodLabel[r.method] || r.method,
+                date: r.paid_on?.slice(5) || '', method: methodName(r.method),
                 where: locById[r.location_id]?.name || '',
                 takenBy: r.taken_by || '', note: r.note || '', amount: r.amount,
               })),
@@ -2989,7 +2989,7 @@ export default function Credit({ boot }) {
             {naira(repeat.amount)} was already recorded against this customer on{' '}
             <b className="text-ink">{repeat.paidOn}</b>
             {repeat.who ? <> by <b className="text-ink">{repeat.who}</b></> : null}
-            {repeat.method ? ` · ${methodLabel[repeat.method] || repeat.method}` : ''}.
+            {repeat.method ? ` · ${methodName(repeat.method)}` : ''}.
           </p>
           <p className="text-dim mt-3">
             If this is a second, separate payment of the same amount, go ahead.
@@ -3073,7 +3073,7 @@ export default function Credit({ boot }) {
             <div className="tnum text-3xl font-bold text-leaf">{naira(receipt.amount)}</div>
             <div className="text-dim text-sm mt-1">
               {receipt.name} · {receipt.methods
-                .map(m => `${naira(m.amount)} ${methodLabel[m.method] || m.method}`)
+                .map(m => `${naira(m.amount)} ${methodName(m.method)}`)
                 .join(' + ')}
             </div>
           </div>

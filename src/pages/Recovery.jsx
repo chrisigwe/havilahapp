@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { lagosToday, methodLabel, naira, startingDept, stepDate } from '../lib/format'
+import { lagosToday, methodLabel, naira, startingDept, stepDate, methodName } from '../lib/format'
 import { deleteRepayment, deleteRoomPayment, loadBalances, loadBalancesAsAt, loadRecovery, loadRoomPayments, updateRepayment } from '../lib/data'
 import { useToast } from '../components/Toast'
 import RoomChargeTracker from '../components/RoomChargeTracker'
@@ -335,7 +335,7 @@ export default function Recovery({ boot }) {
               {c.payments.map(r => (
                 <div key={r.id} className="flex justify-between text-sm mt-1 pl-3">
                   <span className="text-dim truncate pr-2">
-                    {methodLabel[r.method] || r.method}
+                    {methodName(r.method)}
                     {r.recovered_by_name && ` · ${r.recovered_by_name}`}
                     {locId === 'all' && r.location_name ? ` · ${r.location_name}` : ''}
                     {r.note && ` — ${r.note}`}
@@ -485,7 +485,7 @@ export default function Recovery({ boot }) {
                   )}
                 </div>
                 <div className="text-dim text-sm mt-0.5">
-                  {methodLabel[r.method] || r.method}
+                  {methodName(r.method)}
                   {r.location_name && ` · ${r.location_name}`}
                   {r.recovered_by_name && ` · collected by ${r.recovered_by_name}`}
                   {r.credit_staff_name && r.credit_staff_name !== r.recovered_by_name
@@ -619,7 +619,7 @@ export default function Recovery({ boot }) {
                       <span className="tnum font-bold text-leaf">{naira(p.amount)}</span>
                     </div>
                     <div className="text-dim text-sm mt-0.5">
-                      {methodLabel[p.method] || p.method}{p.is_overstay ? ' · over-stay' : ''}
+                      {methodName(p.method)}{p.is_overstay ? ' · over-stay' : ''}
                       {p.staff?.full_name && ` · collected by ${p.staff.full_name}`}
                       {p.remark && ` · ${p.remark}`}
                     </div>
