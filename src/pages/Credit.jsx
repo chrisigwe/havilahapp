@@ -2153,7 +2153,7 @@ export default function Credit({ boot }) {
               <div className="flex items-baseline justify-between gap-3 mb-2">
                 <h3 className="font-semibold">What was taken, month by month</h3>
                 {open.chain?.length > 0 && (
-                  <span className="text-dim text-xs">oldest first</span>
+                  <span className="text-dim text-xs">newest first</span>
                 )}
               </div>
               {open.error && (
@@ -2175,7 +2175,14 @@ export default function Credit({ boot }) {
                   if (k.length !== 7) continue
                   ;(by[k] || (by[k] = [])).push(r)
                 }
-                const keys = Object.keys(by).sort()
+                // Newest month at the top (Chris, 6 December 2026). The
+                // Statements list below has always read newest first;
+                // this one ran the other way, so one sheet disagreed
+                // with itself. Ordering only -- every row still carries
+                // its own still_owed, and the chain underneath is still
+                // applied oldest first, which is how the money actually
+                // goes.
+                const keys = Object.keys(by).sort().reverse()
                 const owedAll = open.chain.reduce((t, r) => t + Number(r.still_owed || 0), 0)
                 return (
                   <>
@@ -2230,7 +2237,10 @@ export default function Credit({ boot }) {
                                 const d = String(r.taken_on || '')
                                 ;(byDay[d] || (byDay[d] = [])).push(r)
                               }
-                              return Object.keys(byDay).sort().map(d => {
+                              // Newest day first too, or the months
+                              // would descend while the days inside
+                              // them climbed.
+                              return Object.keys(byDay).sort().reverse().map(d => {
                               const dayRows = byDay[d]
                               const dayOwed = dayRows.reduce((t, r) => t + Number(r.still_owed || 0), 0)
                               const dayDone = dayOwed <= 0.009
