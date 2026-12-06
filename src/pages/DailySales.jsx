@@ -1,7 +1,7 @@
 import RoomChargeTracker from '../components/RoomChargeTracker'
 import StockUsedReport from '../components/StockUsedReport'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { naira, lagosToday, lagosDaysAgo, tierLabel, methodLabel, roomChargeDept, whoRecorded, paymentSummary } from '../lib/format'
+import { naira, lagosToday, lagosDaysAgo, tierLabel, methodLabel, roomChargeDept, whoRecorded, paymentSummary, methodName } from '../lib/format'
 import { findDuplicateCustomers, findDuplicateGuests, loadDailyFinancials, loadReceptionActivity, loadReceptionDashboard, loadRoomBillHandover, loadRoomCharges, loadRoomsSoldInMonth, loadStayDebtRecovered, loadReceptionRoomSales, loadRoomDebtRecovered, withRoomNights, NIGHTS_AS_SALES_FROM, loadToday, loadWriteoffsOnDate } from '../lib/data'
 import { useToast } from '../components/Toast'
 import ReceptionDashboard from '../components/ReceptionDashboard'
@@ -416,7 +416,7 @@ export default function DailySales({ boot }) {
                   <div key={p2.id} className="flex justify-between text-sm py-1 border-b border-line/60 last:border-0">
                     <span className="truncate">
                       {p2.stays?.guests?.full_name || 'Guest'} · Room {p2.stays?.rooms?.room_number || '—'}
-                      <span className="text-dim"> · {methodLabel[p2.method] || p2.method}</span>
+                      <span className="text-dim"> · {methodName(p2.method)}</span>
                     </span>
                     <span className="tnum font-semibold">{naira(p2.amount)}</span>
                   </div>
@@ -467,7 +467,7 @@ export default function DailySales({ boot }) {
                     {p.stays?.guests?.full_name || 'Guest'} · Room {p.stays?.rooms?.room_number || '—'}
                   </div>
                   <div className="text-dim text-sm">
-                    {methodLabel[p.method] || p.method}{p.is_overstay ? ' · over-stay' : ''}
+                    {methodName(p.method)}{p.is_overstay ? ' · over-stay' : ''}
                     {p.staff?.full_name && ` · collected by ${p.staff.full_name}`}
                     {p.remark ? ` · ${p.remark}` : ''}
                   </div>

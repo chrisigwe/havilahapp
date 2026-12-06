@@ -24,6 +24,22 @@ export const methodLabel = { pos: 'POS', cash: 'Cash', credit: 'Credit', transfe
   // Settled from an organisation's account rather than at a till.
   sponsor: 'Account' }
 
+// How a payment method is written on screen when it might be missing.
+//
+// Chris, 3 December 2026: "There is a 5000 black bullet Ikenna's debt
+// recovered that is a mystery."
+//
+// The bullet WAS the mystery, and it was the app's fault. Every one of
+// these lines is dot-joined — method · department · collected by — and
+// `methodLabel[m] || m` yields null for a row with no method, so React
+// drew nothing and the next separator led: " · collected by Nonso".
+// A naked dot where a word should be. Money recorded as recovered with
+// no way of saying how it arrived is exactly the row that needs
+// shouting about, and instead it was the quietest row on the page.
+export function methodName(m) {
+  return methodLabel[m] || m || 'No method recorded'
+}
+
 // Calendar-date arithmetic lives in days.js: this file imports roles,
 // which node cannot resolve without an extension, and date arithmetic
 // is exactly the kind of thing that wants tests. Re-exported here so
@@ -56,8 +72,8 @@ export const whoRecorded = (r) =>
 export const paymentSummary = (r) => {
   const pays = r.sale_payments || []
   if (!pays.length) return 'Unpaid'
-  if (pays.length === 1) return methodLabel[pays[0].method] || pays[0].method
-  return 'Split: ' + pays.map(p => methodLabel[p.method] || p.method).join(' + ')
+  if (pays.length === 1) return methodName(pays[0].method)
+  return 'Split: ' + pays.map(p => methodName(p.method)).join(' + ')
 }
 
 // Departments that can fulfil an order — real sales points, plus

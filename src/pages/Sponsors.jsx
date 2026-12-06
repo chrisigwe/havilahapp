@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { naira, lagosToday, methodLabel } from '../lib/format'
+import { naira, lagosToday, methodLabel, methodName } from '../lib/format'
 import { loadSponsors, loadSponsorAccount, saveSponsorPayment, saveRebatePayout, createSponsor } from '../lib/data'
 import { sponsorStanding, sponsorTotals, byMonth, rebateOwed } from '../lib/sponsor'
 import { sponsorStatementPdf, savePdf } from '../lib/pdfSheet'
@@ -136,7 +136,7 @@ export default function Sponsors({ boot }) {
         drawnTotal: totals.used,
         covers: 'Room, meals and over-stay. Drinks and minimart are the guest’s own.',
         paidIn: paidIn.map(p => ({
-          date: p.paid_on, method: methodLabel[p.method] || p.method,
+          date: p.paid_on, method: methodName(p.method),
           note: p.note || '', amount: p.amount,
         })),
         serviceNote: fee.rate > 0
