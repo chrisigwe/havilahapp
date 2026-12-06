@@ -5136,11 +5136,31 @@ export async function loadSponsorParties(branchId) {
 // Ids only, built on loadSponsorGuestIds, which reads a view carrying
 // no balance and no terms. The counter can be offered the account
 // without being able to read what is on it.
+// The chain is THREE links, and the first version of this got it wrong
+// (6 December 2026). v_sponsor_guests holds the ORGANISATION's own
+// guest record -- that is how Folio uses it, as stay.bill_to_guest_id.
+// A guest's meal tab is linked to the guest's OWN record, and it is
+// their STAY that is billed to the account. Matching customers whose
+// linked guest IS the organisation therefore matched nobody, and the
+// chip never appeared for anyone.
+//
+// Same chain as loadSponsorMeals, which is the authority on what the
+// account is actually charged for:
+//   the account -> stays billed to it -> those stays' guests ->
+//   customers linked to those guests.
 export async function loadSponsoredCustomerIds(branchId) {
-  const guestIds = await loadSponsorGuestIds(branchId)
-  if (!guestIds.size) return new Set()
+  const partyIds = await loadSponsorGuestIds(branchId)
+  if (!partyIds.size) return new Set()
+
+  const { data: stays, error: e1 } = await supabase.from('stays')
+    .select('guest_id').eq('branch_id', branchId)
+    .in('bill_to_guest_id', [...partyIds])
+  if (e1) throw e1
+  const guestIds = [...new Set((stays || []).map(s => s.guest_id).filter(Boolean))]
+  if (!guestIds.length) return new Set()
+
   const { data, error } = await supabase.from('customers')
-    .select('id').eq('branch_id', branchId).in('linked_guest_id', [...guestIds])
+    .select('id').eq('branch_id', branchId).in('linked_guest_id', guestIds)
   if (error) throw error
   return new Set((data || []).map(r => r.id))
 }
