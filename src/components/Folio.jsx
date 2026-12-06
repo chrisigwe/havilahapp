@@ -4,6 +4,7 @@ import { billedToLabel, checkOutStay, loadFreeRooms, loadStayMoves, moveStayRoom
 import { useToast } from '../components/Toast'
 import PaymentMethodPicker, { paymentParts, paymentAllocated } from './PaymentMethodPicker'
 import FolioStatement from './FolioStatement'
+import Notice from './Notice'
 import { MANAGEMENT, SUPERVISOR, is } from '../lib/roles'
 import { matchSponsor } from '../lib/sponsor'
 import { tracked } from '../lib/loadfail'
@@ -181,7 +182,16 @@ export default function Folio({ boot, room, onClose, onChanged }) {
     ? matchSponsor(room.guest_name || '', sponsorParties)
     : null
   // An account settles the whole bill or none of it, so it leads.
-  const methodsHere = billedToAccount ? ['sponsor', ...payMethods] : payMethods
+  //
+  // GM and admin only, from 6 December 2026. Chris: "Only GM/Admin can
+  // take payment to the account so the staff don't abuse it." A desk
+  // clerk who can draw on an organisation's account can clear a bill
+  // with a university's money, and because the till sums pos and cash
+  // only, no cash is missing anywhere to show it happened. The
+  // database refuses it on the same ground; this keeps the chip off a
+  // screen where it would only produce an error.
+  const canUseAccount = billedToAccount && is(staff.role, SUPERVISOR)
+  const methodsHere = canUseAccount ? ['sponsor', ...payMethods] : payMethods
   const outstanding = Number(folio?.outstanding ?? 0)
   // The room's own balance — used for the pay-button default and
   // checkout logic below, which are genuinely room-specific
@@ -1512,6 +1522,21 @@ export default function Folio({ boot, room, onClose, onChanged }) {
               <PaymentMethodPicker methods={methodsHere} amount={pay.amount}
                 value={pay} onChange={v => setPay(p => ({ ...p, ...v }))} />
             </div>
+
+            {/* Taking the Account chip away from the desk is only safe
+                if the desk is TOLD why. A clerk who sees POS and Cash
+                on a bill an organisation is paying will key POS, and
+                that is the fault this whole method exists to prevent:
+                ₦660,000 of university money sat in Reception's till
+                figures for a week in November because POS was the only
+                thing on screen. Silence here would rebuild it. */}
+            {billedToAccount && !canUseAccount && (
+              <Notice tone="warn" className="mt-3">
+                This bill belongs to an organisation's account. Only the GM or
+                an admin can settle it from there — <strong>do not take money
+                for it at this desk</strong>.
+              </Notice>
+            )}
 
             {/* WHAT THE BILL IS MADE OF — read only (Chris, 20 October
                 2026). The desk reads this to the guest and takes the
