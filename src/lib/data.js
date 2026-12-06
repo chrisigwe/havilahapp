@@ -5119,6 +5119,32 @@ export async function loadSponsorParties(branchId) {
   }))
 }
 
+// Which CREDIT ACCOUNTS belong to a sponsored guest.
+//
+// Chris, 6 December 2026: "I still can't bill to Unizik account at the
+// restaurant."
+//
+// He could not, and there was no way to. The Account method existed
+// only on the room folio. At Awka the kitchen opens a tab per guest
+// rather than charging the room, so a sponsored guest's meal lands on
+// the Credit page — where the only chips were POS and Cash. Settling
+// one there meant telling the Restaurant's till to expect money that
+// never crossed a counter, which is the N660,000 Reception fault of
+// November in a new place. So the fourteen November tabs, and Mrs
+// Dipeolu's two in December, were all cleared by hand in SQL.
+//
+// Ids only, built on loadSponsorGuestIds, which reads a view carrying
+// no balance and no terms. The counter can be offered the account
+// without being able to read what is on it.
+export async function loadSponsoredCustomerIds(branchId) {
+  const guestIds = await loadSponsorGuestIds(branchId)
+  if (!guestIds.size) return new Set()
+  const { data, error } = await supabase.from('customers')
+    .select('id').eq('branch_id', branchId).in('linked_guest_id', [...guestIds])
+  if (error) throw error
+  return new Set((data || []).map(r => r.id))
+}
+
 // One account in full: what was paid in, and every stay drawn against
 // it with the figures the statement prints.
 //

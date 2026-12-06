@@ -11,7 +11,8 @@ import { enqueue, flush, isConnectionError } from '../lib/outbox'
 import PaymentMethodPicker, { paymentParts, paymentAllocated, paymentReady } from '../components/PaymentMethodPicker'
 import { isClosedDayRefusal, submitPendingRepayment, loadPendingRepayments,
          approvePendingRepayment, rejectPendingRepayment,
-         loadNoCreditIds, setCustomerNoCredit, loadLinkedGuestNames } from '../lib/data'
+         loadNoCreditIds, setCustomerNoCredit, loadLinkedGuestNames,
+         loadSponsoredCustomerIds } from '../lib/data'
 import FolioStatement from '../components/FolioStatement'
 import { EDITOR, OPENS_ON_ALL, OVERSIGHT, SUPERVISOR, is } from '../lib/roles'
 import { accountStatementPdf, savePdf } from '../lib/pdfSheet'
@@ -285,8 +286,14 @@ export default function Credit({ boot }) {
   // whose whole job is telling you who to ask. "Suite" is Sir Ben
   // Etiaba owing ₦46,000 (Chris, 17 November 2026).
   const [linkedGuest, setLinkedGuest] = useState({})
+  const [sponsored, setSponsored] = useState(() => new Set())
   useEffect(() => {
     loadLinkedGuestNames(staff.branch_id).then(setLinkedGuest).catch(() => {})
+    // Which of these accounts belong to an organisation's guest. A
+    // failure here leaves the set empty, which hides the Account chip
+    // rather than offering it wrongly — the safe direction, since the
+    // wrong way round bills a university for a walk-in.
+    loadSponsoredCustomerIds(staff.branch_id).then(setSponsored).catch(() => {})
   }, [staff.branch_id])
 
   const [noCredit, setNoCredit] = useState(() => new Set())
@@ -3181,9 +3188,25 @@ export default function Credit({ boot }) {
                   branch's configured methods, matching the folio and the
                   room payment, which have been fixed this way all
                   along. */}
-              <PaymentMethodPicker methods={['pos', 'cash']} amount={pay.amount}
+              {/* Account leads for an organisation's guest, exactly as it
+                  does on the folio: an account settles the whole tab or
+                  none of it. It appears ONLY for a customer linked to a
+                  sponsored guest, so a walk-in can never be billed to a
+                  university, and it keeps the money out of the
+                  department's expected till — the till sums pos and cash
+                  only. */}
+              <PaymentMethodPicker
+                methods={sponsored.has(pay.customerId)
+                  ? ['sponsor', 'pos', 'cash'] : ['pos', 'cash']}
+                amount={pay.amount}
                 value={pay}
                 onChange={v => setPay(p => ({ ...p, ...v }))} />
+              {sponsored.has(pay.customerId) && (
+                <p className="text-dim text-sm mt-2">
+                  Account draws on the organisation's funds. No money is expected
+                  at the counter for it.
+                </p>
+              )}
             </div>
 
             <label className="block mt-4 text-dim">Date received</label>
