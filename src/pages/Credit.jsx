@@ -12,7 +12,8 @@ import PaymentMethodPicker, { paymentParts, paymentAllocated, paymentReady } fro
 import { isClosedDayRefusal, submitPendingRepayment, loadPendingRepayments,
          approvePendingRepayment, rejectPendingRepayment,
          loadNoCreditIds, setCustomerNoCredit, loadLinkedGuestNames,
-         loadSponsoredCustomerIds } from '../lib/data'
+         loadSponsoredCustomerIds, loadSponsorParties } from '../lib/data'
+import { matchSponsor } from '../lib/sponsor'
 import FolioStatement from '../components/FolioStatement'
 import { EDITOR, OPENS_ON_ALL, OVERSIGHT, SUPERVISOR, is } from '../lib/roles'
 import { accountStatementPdf, savePdf } from '../lib/pdfSheet'
@@ -287,9 +288,18 @@ export default function Credit({ boot }) {
   // Etiaba owing ₦46,000 (Chris, 17 November 2026).
   const [linkedGuest, setLinkedGuest] = useState({})
   const [sponsored, setSponsored] = useState(() => new Set())
+  const [sponsorParties, setSponsorParties] = useState([])
   // Both conditions, in one place, so the chip and the sentence under
   // it can never disagree about who may do this.
   const canUseAccount = isAdmin && !!pay && sponsored.has(pay.customerId)
+  // Named like an organisation's guest, but the stay is not billed to
+  // the account — so there is nothing to draw on. The folio has shown
+  // this since 25 November; without it here the Account chip is simply
+  // absent and nobody can tell whether that is the rule or a fault.
+  // Three stays went unlinked in November alone.
+  const unlinkedParty = (!canUseAccount && !!pay && !sponsored.has(pay.customerId))
+    ? matchSponsor(pay.customerName || '', sponsorParties)
+    : null
   useEffect(() => {
     loadLinkedGuestNames(staff.branch_id).then(setLinkedGuest).catch(() => {})
     // Which of these accounts belong to an organisation's guest. A
@@ -297,6 +307,7 @@ export default function Credit({ boot }) {
     // rather than offering it wrongly — the safe direction, since the
     // wrong way round bills a university for a walk-in.
     loadSponsoredCustomerIds(staff.branch_id).then(setSponsored).catch(() => {})
+    loadSponsorParties(staff.branch_id).then(setSponsorParties).catch(() => {})
   }, [staff.branch_id])
 
   const [noCredit, setNoCredit] = useState(() => new Set())
@@ -972,7 +983,7 @@ export default function Credit({ boot }) {
     if (!c || !unpaid.length) return
     const amount = Math.round(unpaid.reduce((t, r) => t + Number(r.still_owed), 0) * 100) / 100
     setPay({
-      customerId: c.customer_id, amount, method: null,
+      customerId: c.customer_id, customerName: c.name, amount, method: null,
       paidOn: lagosToday(), note: '', balance: Number(c.balance),
       locationId: payLocationFor(c), creditStaffId: c.staff_id || staff.id,
       targets: targetsFrom(unpaid), fromMonth: fromMonth || null,
@@ -2877,6 +2888,7 @@ export default function Credit({ boot }) {
               const split = (open.customer.parts || []).length > 1
               const startPay = (part) => setPay({
                 customerId: open.customer.customer_id,
+                customerName: open.customer.name,
                 amount: part ? part.balance : open.customer.balance,
                 method: null,
                 paidOn: lagosToday(), note: '',
@@ -3040,7 +3052,8 @@ export default function Credit({ boot }) {
                     <button
                       disabled={blocked}
                       onClick={() => {
-                        setPay({ customerId: payWho.customer_id, amount: part.balance,
+                        setPay({ customerId: payWho.customer_id, customerName: payWho.name,
+                          amount: part.balance,
                           method: null,
                           paidOn: lagosToday(), note: '', balance: Number(part.balance),
                           // The chosen part always carries its own
@@ -3219,6 +3232,14 @@ export default function Credit({ boot }) {
                   Account draws on the organisation's funds. No money is expected
                   at the counter for it.
                 </p>
+              )}
+              {unlinkedParty && isAdmin && (
+                <Notice tone="warn" className="mt-2">
+                  This looks like a <strong>{unlinkedParty.name}</strong> guest, but
+                  their stay is not billed to that account — so there is nothing to
+                  draw on. Link the stay to the account on the room folio and the
+                  Account option appears here.
+                </Notice>
               )}
               {sponsored.has(pay.customerId) && !isAdmin && (
                 <p className="text-dim text-sm mt-2">
