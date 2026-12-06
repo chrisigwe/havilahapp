@@ -48,7 +48,9 @@ export default function PaymentMethodPicker({ methods, amount, value, onChange }
 
       {!chosen.length && (
         <p className="text-dim text-sm mt-2">
-          Tap how it was paid. Tap both for a split.
+          {/* "both" is wrong once there are three chips, which there are
+              for an organisation's guest (6 December 2026). */}
+          Tap how it was paid. Tap {methods.length > 2 ? 'two' : 'both'} for a split.
         </p>
       )}
 

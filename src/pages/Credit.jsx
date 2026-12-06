@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useToast } from '../components/Toast'
-import { amountOnly, lagosToday, methodLabel, naira, startingDept, stepMonth, tierLabel } from '../lib/format'
+import { amountOnly, lagosToday, methodLabel, naira, startingDept, stepMonth, tierLabel, methodName } from '../lib/format'
 import { partOnCreditNote, partOnCreditShort } from '../lib/credittext'
 import { ageByMonth, undatedRows } from '../lib/aging'
 import { monthLabel } from '../lib/months'
@@ -11,7 +11,8 @@ import { enqueue, flush, isConnectionError } from '../lib/outbox'
 import PaymentMethodPicker, { paymentParts, paymentAllocated, paymentReady } from '../components/PaymentMethodPicker'
 import { isClosedDayRefusal, submitPendingRepayment, loadPendingRepayments,
          approvePendingRepayment, rejectPendingRepayment,
-         loadNoCreditIds, setCustomerNoCredit, loadLinkedGuestNames } from '../lib/data'
+         loadNoCreditIds, setCustomerNoCredit, loadLinkedGuestNames,
+         loadSponsoredCustomerIds } from '../lib/data'
 import FolioStatement from '../components/FolioStatement'
 import { EDITOR, OPENS_ON_ALL, OVERSIGHT, SUPERVISOR, is } from '../lib/roles'
 import { accountStatementPdf, savePdf } from '../lib/pdfSheet'
@@ -285,8 +286,14 @@ export default function Credit({ boot }) {
   // whose whole job is telling you who to ask. "Suite" is Sir Ben
   // Etiaba owing ₦46,000 (Chris, 17 November 2026).
   const [linkedGuest, setLinkedGuest] = useState({})
+  const [sponsored, setSponsored] = useState(() => new Set())
   useEffect(() => {
     loadLinkedGuestNames(staff.branch_id).then(setLinkedGuest).catch(() => {})
+    // Which of these accounts belong to an organisation's guest. A
+    // failure here leaves the set empty, which hides the Account chip
+    // rather than offering it wrongly — the safe direction, since the
+    // wrong way round bills a university for a walk-in.
+    loadSponsoredCustomerIds(staff.branch_id).then(setSponsored).catch(() => {})
   }, [staff.branch_id])
 
   const [noCredit, setNoCredit] = useState(() => new Set())
@@ -1528,7 +1535,7 @@ export default function Credit({ boot }) {
                   <span className="tnum font-bold text-amber">{naira(r.amount)}</span>
                 </div>
                 <div className="text-dim text-sm">
-                  {r.department ? `${r.department} · ` : ''}{methodLabel[r.method] || r.method}
+                  {r.department ? `${r.department} · ` : ''}{methodName(r.method)}
                   {' · '}for {r.paid_on}, {r.days_late} days ago
                 </div>
                 <div className="text-dim text-sm">taken by {r.submitted_by || 'someone'}</div>
@@ -2652,7 +2659,7 @@ export default function Credit({ boot }) {
                     <tr key={r.id}>
                       <td className="tnum">{r.paid_on?.slice(5)}</td>
                       <td>
-                        {methodLabel[r.method] || r.method}
+                        {methodName(r.method)}
                         <span className="block text-dim text-xs mt-0.5 sm:hidden print:hidden">
                           {[locById[r.location_id]?.name,
                             r.taken_by && `taken by ${r.taken_by}`, r.note]
@@ -2762,7 +2769,7 @@ export default function Credit({ boot }) {
               })),
               creditTotal: shownStmt.totalOwed,
               payments: shownStmt.recent.map(r => ({
-                date: r.paid_on?.slice(5) || '', method: methodLabel[r.method] || r.method,
+                date: r.paid_on?.slice(5) || '', method: methodName(r.method),
                 where: locById[r.location_id]?.name || '',
                 takenBy: r.taken_by || '', note: r.note || '', amount: r.amount,
               })),
@@ -2989,7 +2996,7 @@ export default function Credit({ boot }) {
             {naira(repeat.amount)} was already recorded against this customer on{' '}
             <b className="text-ink">{repeat.paidOn}</b>
             {repeat.who ? <> by <b className="text-ink">{repeat.who}</b></> : null}
-            {repeat.method ? ` · ${methodLabel[repeat.method] || repeat.method}` : ''}.
+            {repeat.method ? ` · ${methodName(repeat.method)}` : ''}.
           </p>
           <p className="text-dim mt-3">
             If this is a second, separate payment of the same amount, go ahead.
@@ -3073,7 +3080,7 @@ export default function Credit({ boot }) {
             <div className="tnum text-3xl font-bold text-leaf">{naira(receipt.amount)}</div>
             <div className="text-dim text-sm mt-1">
               {receipt.name} · {receipt.methods
-                .map(m => `${naira(m.amount)} ${methodLabel[m.method] || m.method}`)
+                .map(m => `${naira(m.amount)} ${methodName(m.method)}`)
                 .join(' + ')}
             </div>
           </div>
@@ -3181,9 +3188,25 @@ export default function Credit({ boot }) {
                   branch's configured methods, matching the folio and the
                   room payment, which have been fixed this way all
                   along. */}
-              <PaymentMethodPicker methods={['pos', 'cash']} amount={pay.amount}
+              {/* Account leads for an organisation's guest, exactly as it
+                  does on the folio: an account settles the whole tab or
+                  none of it. It appears ONLY for a customer linked to a
+                  sponsored guest, so a walk-in can never be billed to a
+                  university, and it keeps the money out of the
+                  department's expected till — the till sums pos and cash
+                  only. */}
+              <PaymentMethodPicker
+                methods={sponsored.has(pay.customerId)
+                  ? ['sponsor', 'pos', 'cash'] : ['pos', 'cash']}
+                amount={pay.amount}
                 value={pay}
                 onChange={v => setPay(p => ({ ...p, ...v }))} />
+              {sponsored.has(pay.customerId) && (
+                <p className="text-dim text-sm mt-2">
+                  Account draws on the organisation's funds. No money is expected
+                  at the counter for it.
+                </p>
+              )}
             </div>
 
             <label className="block mt-4 text-dim">Date received</label>
