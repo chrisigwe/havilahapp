@@ -287,6 +287,9 @@ export default function Credit({ boot }) {
   // Etiaba owing ₦46,000 (Chris, 17 November 2026).
   const [linkedGuest, setLinkedGuest] = useState({})
   const [sponsored, setSponsored] = useState(() => new Set())
+  // Both conditions, in one place, so the chip and the sentence under
+  // it can never disagree about who may do this.
+  const canUseAccount = isAdmin && !!pay && sponsored.has(pay.customerId)
   useEffect(() => {
     loadLinkedGuestNames(staff.branch_id).then(setLinkedGuest).catch(() => {})
     // Which of these accounts belong to an organisation's guest. A
@@ -3190,21 +3193,37 @@ export default function Credit({ boot }) {
                   along. */}
               {/* Account leads for an organisation's guest, exactly as it
                   does on the folio: an account settles the whole tab or
-                  none of it. It appears ONLY for a customer linked to a
-                  sponsored guest, so a walk-in can never be billed to a
-                  university, and it keeps the money out of the
-                  department's expected till — the till sums pos and cash
-                  only. */}
+                  none of it. It keeps the money out of the department's
+                  expected till, because the till sums pos and cash only.
+                  Two conditions, both required:
+
+                  - the customer is linked to a sponsored guest, so a
+                    walk-in can never be billed to a university;
+                  - the person signed in is the GM or an admin (Chris, 6
+                    December 2026: "so the staff don't abuse it"). A
+                    barman who could draw on the account could clear a
+                    friend's tab with a university's money and no cash
+                    would be missing from any till to show it.
+
+                  The database refuses it on the same two grounds. This
+                  only keeps the chip off a screen where it would be
+                  refused anyway -- the anon key is in the published
+                  bundle, so a rule that lives only here is no rule. */}
               <PaymentMethodPicker
-                methods={sponsored.has(pay.customerId)
-                  ? ['sponsor', 'pos', 'cash'] : ['pos', 'cash']}
+                methods={canUseAccount ? ['sponsor', 'pos', 'cash'] : ['pos', 'cash']}
                 amount={pay.amount}
                 value={pay}
                 onChange={v => setPay(p => ({ ...p, ...v }))} />
-              {sponsored.has(pay.customerId) && (
+              {canUseAccount && (
                 <p className="text-dim text-sm mt-2">
                   Account draws on the organisation's funds. No money is expected
                   at the counter for it.
+                </p>
+              )}
+              {sponsored.has(pay.customerId) && !isAdmin && (
+                <p className="text-dim text-sm mt-2">
+                  This guest's bill belongs to an organisation. Only the GM can
+                  settle it from their account — take no money for it here.
                 </p>
               )}
             </div>
