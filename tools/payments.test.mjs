@@ -1,7 +1,8 @@
 // A payment sheet must never save a number different from the one the
 // person typed. Before 12 November 2026 a split only had to add up to
 // something, so N3,000 split 1,000/500 saved N1,500 in silence.
-import { paymentParts, paymentAllocated, paymentReady } from '../src/lib/payments.js'
+import { paymentParts, paymentAllocated, paymentReady,
+         toggleMethod, setSplitAmount } from '../src/lib/payments.js'
 
 let pass = 0, fail = 0
 const ok = (name, got, want) => {
@@ -50,6 +51,55 @@ ok('three-way split that does not is refused',
 
 // the old behaviour, named so it cannot come back unnoticed
 ok('the N3,000 that saved N1,500 is now refused', paymentReady(split('1000', '500'), '3000'), false)
+
+// ---- a split started with no amount typed (6 December 2026) ----
+//
+// Chris: "POS and Cash Split is not working." He left Amount blank,
+// typed N5,000 on POS, and the screen said N5,000 OVER — the target
+// was zero, so anything was over it. At a desk you know the terminal
+// slip and the notes before you know the sum.
+{
+  const t = (name, got, want) => {
+    if (JSON.stringify(got) === JSON.stringify(want)) { pass++; console.log(`  ok   ${name}`) }
+    else { fail++; console.log(`  FAIL ${name} — got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`) }
+  }
+
+  // Blank amount: tapping a second chip starts a FREE split.
+  let v = toggleMethod({ method: null, split: null }, 'pos', '')
+  t('one chip, no amount, not free yet', v.free, false)
+  v = toggleMethod(v, 'cash', '')
+  t('second chip with blank amount is free', v.free, true)
+  t('free split starts both boxes empty', v.split, { pos: '', cash: '' })
+
+  // The parts drive the total, and nothing absorbs.
+  v = setSplitAmount(v, 'pos', '5000', v.amount)
+  t('POS 5000 does not push cash about', v.split.cash, '')
+  t('total follows the parts', v.amount, '5000')
+  v = setSplitAmount(v, 'cash', '2000', v.amount)
+  t('cash 2000 leaves POS alone', v.split.pos, '5000')
+  t('total is the sum', v.amount, '7000')
+  t('a free split is ready', paymentReady(v, v.amount), true)
+  t('parts are what gets saved', paymentParts(v, v.amount),
+    [{ method: 'pos', amount: 5000 }, { method: 'cash', amount: 2000 }])
+
+  // Dropping back to one method keeps that method's own figure.
+  const one = toggleMethod(v, 'cash', v.amount)
+  t('removing cash leaves POS carrying 5000', one.amount, '5000')
+  t('and it is no longer a free split', one.free, false)
+
+  // A TYPED total still divides, and still has to land on it exactly —
+  // the 12 November guard is untouched.
+  let d = toggleMethod({ method: null, split: null }, 'pos', '25000')
+  d = toggleMethod(d, 'cash', '25000')
+  t('typed total is not free', d.free, false)
+  t('first method takes the whole bill', d.split.pos, '25000')
+  d = setSplitAmount(d, 'cash', '5000', '25000')
+  t('typing cash absorbs the remainder onto POS', d.split.pos, '20000')
+  t('a divided split that adds up is ready', paymentReady(d, '25000'), true)
+  const short = setSplitAmount(d, 'pos', '1000', '25000')
+  t('and one that does not add up is refused',
+    paymentReady({ ...short, split: { pos: '1000', cash: '500' } }, '25000'), false)
+}
 
 console.log(`payments: ${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

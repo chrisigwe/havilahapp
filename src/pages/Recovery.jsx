@@ -670,7 +670,9 @@ export default function Recovery({ boot }) {
           <div className="mt-4">
             <div className="text-dim mb-1">Method</div>
             <div className="flex gap-2">
-              {['pos', 'cash', 'transfer'].map(m => (
+              {/* POS and Cash only (Chris, 7 December 2026). Transfer stays in
+                  methodLabel so older rows still read "Transfer". */}
+              {['pos', 'cash'].map(m => (
                 <button key={m} onClick={() => setDraft(d => ({ ...d, method: m }))}
                   className={`flex-1 h-12 rounded-xl border font-semibold ${draft.method === m
                     ? 'bg-amber text-bg border-amber' : 'border-line text-dim'}`}>
