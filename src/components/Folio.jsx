@@ -2804,7 +2804,11 @@ export default function Folio({ boot, room, onClose, onChanged }) {
                       className="h-12 flex-1 min-w-0 px-3 rounded-xl bg-raise border border-line tnum" />
                   </div>
                   <div className="mt-2 flex gap-2">
-                    {['cash', 'pos', 'transfer'].map(m => (
+                    {/* POS and Cash only (Chris, 7 December 2026: "it's only POS
+                          Cash and Split Payment we use on this app"). Transfer stays
+                          in methodLabel so rows already recorded with it still read
+                          "Transfer" rather than a bare word. */}
+                    {['cash', 'pos'].map(m => (
                       <button key={m} type="button"
                         onClick={() => setCancelDraft(d => ({ ...d,
                           lines: d.lines.map((x, j) => j === i ? { ...x, method: m } : x) }))}

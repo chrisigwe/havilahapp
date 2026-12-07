@@ -5325,7 +5325,7 @@ export async function saveSponsorPayment({ staff, sponsorGuestId, paidOn, amount
   if (!sponsorGuestId) throw new Error('This payment has no account to go on.')
   const { data, error } = await supabase.from('sponsor_payments').insert({
     branch_id: staff.branch_id, sponsor_guest_id: sponsorGuestId,
-    paid_on: paidOn, amount: value, method: method || 'transfer',
+    paid_on: paidOn, amount: value, method: method || 'pos',
     note: note || null, recorded_by: staff.id, client_ref: ref || null,
   }).select('id').single()
   if (error) throw error

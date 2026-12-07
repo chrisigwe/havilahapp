@@ -21,7 +21,7 @@ import { paymentParts, paymentAllocated, paymentReady, toggleMethod, setSplitAmo
 // through paymentParts/paymentReady is untouched. split is null for one
 // method, or { [method]: amountString } for two or more.
 export default function PaymentMethodPicker({ methods, amount, value, onChange }) {
-  const { method, split } = value
+  const { method, split, free } = value
   const chosen = split ? Object.keys(split) : (method ? [method] : [])
   const target = Number(amount) || 0
 
@@ -65,6 +65,17 @@ export default function PaymentMethodPicker({ methods, amount, value, onChange }
             </div>
           ))}
           {(() => {
+            // A FREE split has no total to miss — the parts ARE the
+            // total, so there is nothing to reconcile and saying
+            // "over" would be nonsense (6 December 2026).
+            if (free) {
+              const total = paymentAllocated(value, amount)
+              return total > 0
+                ? <p className="text-leaf text-sm mt-2">Total {naira(total)}.</p>
+                : <p className="text-dim text-sm mt-2">
+                    Type what came in on each. The total adds itself up.
+                  </p>
+            }
             const diff = target - paymentAllocated(value, amount)
             if (Math.abs(diff) < 0.01) {
               return <p className="text-leaf text-sm mt-2">That adds up to {naira(target)}.</p>
