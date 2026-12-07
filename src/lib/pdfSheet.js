@@ -13,6 +13,8 @@
 
 // Loaded only when someone actually asks for a PDF, so the app itself stays
 // small and quick to open on a phone.
+import { bankRows } from './bank.js'
+
 let jsPDF = null
 async function loadPdfEngine() {
   if (!jsPDF) ({ jsPDF } = await import('jspdf'))
@@ -345,10 +347,14 @@ export async function accountStatementPdf(d) {
   // they total 100 and a column past that is silently clipped.
   s.heading('Still owed')
   s.table(
+    // Qty 6 and Charged 13 put "Qty" hard against "Charged (NGN)" in the
+    // header — they printed as "QtyCharged" (7 December 2026). Three
+    // points taken out of Item, which has the slack. The widths total
+    // 100 and anything past that is clipped in silence.
     [{ label: 'Date', align: 'left', w: 10 }, { label: 'Department', align: 'left', w: 14 },
-     { label: 'Item', align: 'left', w: 25 }, { label: 'Served by', align: 'left', w: 16 },
-     { label: 'Qty', align: 'right', w: 6 },
-     { label: 'Charged (NGN)', align: 'right', w: 13 }, { label: 'Still owing (NGN)', align: 'right', w: 16 }],
+     { label: 'Item', align: 'left', w: 22 }, { label: 'Served by', align: 'left', w: 16 },
+     { label: 'Qty', align: 'right', w: 7 },
+     { label: 'Charged (NGN)', align: 'right', w: 15 }, { label: 'Still owing (NGN)', align: 'right', w: 16 }],
     (d.creditRows || []).map(r => ({
       cells: [r.date, r.department, r.item, r.servedBy || '—', String(r.qty), num(r.unit), num(r.amount)] })),
     [{ label: 'Total still owed', value: num(d.creditTotal), bold: true }],
@@ -367,10 +373,21 @@ export async function accountStatementPdf(d) {
   )
 
   s.balance('Balance owing', money(d.balance))
+
+  // How to actually pay it (Chris, 7 December 2026). Only when
+  // something IS owing — a settled account does not need an account
+  // number on it — and only for a branch whose account is known, so a
+  // Nnewi statement can never carry Awka's. See src/lib/bank.js.
+  const remit = Number(d.balance || 0) > 0.009 ? bankRows(d.branchId) : []
+  if (remit.length) s.lines('Where to send the money', remit)
+
   s.gap(4)
   s.note(d.footer || 'Only unpaid items are listed; anything already settled is left off. '
     + 'Money paid is applied to the oldest item still owing first. '
-    + 'Please settle at the front desk or with the store manager.')
+    + (remit.length
+        ? 'Pay at the front desk, or transfer to the account above and send us the teller '
+          + 'or transfer reference so it can be matched to this statement.'
+        : 'Please settle at the front desk or with the store manager.'))
   return s.finish()
 }
 
@@ -434,12 +451,23 @@ export async function sponsorStatementPdf(d) {
   )
 
   s.balance(owing ? 'Balance owing' : 'Balance in hand', money(Math.abs(Number(d.balance || 0))))
+
+  // The same block, on the same terms: only when the account has been
+  // drawn past what was paid in, and only where the branch's account
+  // is known. This sheet IS the invoice in that state, so it is the
+  // one document that most needs somewhere to send the money.
+  const remit = owing ? bankRows(d.branchId) : []
+  if (remit.length) s.lines('Where to send the money', remit)
+
   s.gap(4)
   s.note(d.footer || ((owing
     ? 'The account has been drawn past what was paid in. The balance above is due. '
     : 'Stays still in progress are drawn only once the guest has checked out. ')
     + 'Drinks and minimart purchases are settled by the guest and are not drawn '
     + 'from this account.'
+    + (remit.length
+        ? ' Please transfer to the account above and send the transfer reference so it '
+          + 'can be matched to this statement.' : '')
     + (d.serviceNote ? ' ' + d.serviceNote : '')))
   return s.finish()
 }

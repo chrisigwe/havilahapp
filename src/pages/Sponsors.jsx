@@ -131,18 +131,24 @@ export default function Sponsors({ boot }) {
       await savePdf(sponsorStatementPdf({
         accountName: picked.name,
         branchName: boot.branchName || '',
+        branchId: branchId,
         balance: totals.balance,
         paidTotal: totals.paid,
         drawnTotal: totals.used,
         covers: 'Room, meals and over-stay. Drinks and minimart are the guest’s own.',
-        paidIn: paidIn.map(p => ({
+        // Newest first, both tables (7 December 2026).
+        paidIn: paidIn.slice()
+          .sort((a, b) => String(b.paid_on || '').localeCompare(String(a.paid_on || '')))
+          .map(p => ({
           date: p.paid_on, method: methodName(p.method),
           note: p.note || '', amount: p.amount,
         })),
         serviceNote: fee.rate > 0
           ? `Service charge is ${naira(fee.rate)} per night on each stay.`
           : '',
-        draws: billed.map(r => ({
+        draws: billed.slice()
+          .sort((a, b) => String(b.business_date || '').localeCompare(String(a.business_date || '')))
+          .map(r => ({
           date: r.business_date, guest: r.guest_name, roomNo: r.room_number,
           nights: r.kind === 'meal' ? '' : r.nights,
           room: r.kind === 'meal' ? 0 : r.room_charge,
