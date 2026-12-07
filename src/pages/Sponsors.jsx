@@ -362,7 +362,7 @@ export default function Sponsors({ boot }) {
                 Statement
               </button>
               <button
-                onClick={() => setDraft({ paidOn: today, amount: '', method: 'transfer',
+                onClick={() => setDraft({ paidOn: today, amount: '', method: 'pos',
                                           note: '', ref: crypto.randomUUID() })}
                 disabled={busy}
                 className="flex-1 py-2.5 rounded-xl bg-amber text-bg text-sm font-semibold disabled:opacity-50">
@@ -383,12 +383,16 @@ export default function Sponsors({ boot }) {
                 onChange={e => setDraft(d => ({ ...d, paidOn: e.target.value }))}
                 className="w-full mt-1 px-3 py-2.5 rounded-xl bg-raise border border-line" />
               <div className="mt-3 flex gap-2">
-                {['transfer', 'pos', 'cash'].map(m => (
+                {/* POS and Cash only (Chris, 7 December 2026: "Transfer is
+                    also POS here, so we should be consistent" — a transfer
+                    lands in the bank the same as a card). methodLabel so it
+                    reads POS, not "Pos". */}
+                {['pos', 'cash'].map(m => (
                   <button key={m} onClick={() => setDraft(d => ({ ...d, method: m }))}
-                    className={`flex-1 py-2 rounded-xl border text-sm capitalize ${
+                    className={`flex-1 py-2 rounded-xl border text-sm ${
                       draft.method === m ? 'bg-amber text-bg border-amber font-semibold'
                                          : 'border-line text-dim'}`}>
-                    {m}
+                    {methodLabel[m] || m}
                   </button>
                 ))}
               </div>
@@ -450,12 +454,12 @@ export default function Sponsors({ boot }) {
                 onChange={e => setFeeDraft(d => ({ ...d, paidOn: e.target.value }))}
                 className="w-full mt-1 px-3 py-2.5 rounded-xl bg-raise border border-line" />
               <div className="mt-3 flex gap-2">
-                {['cash', 'transfer', 'pos'].map(m => (
+                {['cash', 'pos'].map(m => (
                   <button key={m} onClick={() => setFeeDraft(d => ({ ...d, method: m }))}
-                    className={`flex-1 py-2 rounded-xl border text-sm capitalize ${
+                    className={`flex-1 py-2 rounded-xl border text-sm ${
                       feeDraft.method === m ? 'bg-amber text-bg border-amber font-semibold'
                                             : 'border-line text-dim'}`}>
-                    {m}
+                    {methodLabel[m] || m}
                   </button>
                 ))}
               </div>
