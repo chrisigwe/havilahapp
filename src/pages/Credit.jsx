@@ -2772,11 +2772,18 @@ export default function Credit({ boot }) {
             <button disabled={!open.ledger}
               onClick={() => savePdf(accountStatementPdf({
               branchName: boot.branchName,
+              branchId: staff.branch_id,
               where: shownStmt.groups.length > 1 ? 'All departments' : shownStmt.groups[0]?.name,
               customerName: open.customer.name,
               // Grouped the same way as the screen, so the printed copy
               // and the one on the phone are the same document.
-              creditRows: shownStmt.groups.flatMap(g => g.rows).map(r => ({
+              // Newest first (Chris, 7 December 2026: "the recent bill
+              // should be at the top"). Sorted on the real date, not the
+              // MM-DD string handed to the PDF, which would file January
+              // above the December before it.
+              creditRows: shownStmt.groups.flatMap(g => g.rows)
+                .slice().sort((a, b) => String(b.taken_on || '').localeCompare(String(a.taken_on || '')))
+                .map(r => ({
                 date: String(r.taken_on || '').slice(5),
                 department: r.dept || '—',
                 // A part-paid line carries its own arithmetic, so a
@@ -2792,7 +2799,9 @@ export default function Credit({ boot }) {
                 qty: r.qty, unit: r.amount, amount: r.still_owed,
               })),
               creditTotal: shownStmt.totalOwed,
-              payments: shownStmt.recent.map(r => ({
+              payments: shownStmt.recent.slice()
+                .sort((a, b) => String(b.paid_on || '').localeCompare(String(a.paid_on || '')))
+                .map(r => ({
                 date: r.paid_on?.slice(5) || '', method: methodName(r.method),
                 where: locById[r.location_id]?.name || '',
                 takenBy: r.taken_by || '', note: r.note || '', amount: r.amount,
