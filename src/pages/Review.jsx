@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useToast } from '../components/Toast'
 import { loadReviewFlags, loadLateRepaymentFlags, loadOverLimitCreditFlags,
-         loadWrongCheckoutFlags, setReviewHandled } from '../lib/data'
+         loadTillGapFlags, loadWrongCheckoutFlags, setReviewHandled } from '../lib/data'
 import { naira, lagosTime } from '../lib/format'
 
 // "Needs a look" — the things worth asking about, in one place.
@@ -72,6 +72,15 @@ const KIND = {
     title: 'Credit past the limit',
     why: 'Somebody was served on credit who already owed more than the branch limit. The app no longer refuses this, and should not: the drink was poured the night before and written on paper, so refusing the entry would only keep the debt off the books. It is recorded with what that customer owed at the time and who keyed it, and shown here instead. Marked high when the customer is one you have put on no credit at all.',
   },
+  // A gap does not stop a day closing — Save is never disabled by a
+  // mismatch, and till_check_done only asks whether a count exists. So
+  // a day saved short shuts the same as a matched one, and the
+  // debt-recovery lock starts running on it. Said here instead of
+  // nowhere (Chris, 9 December 2026).
+  till_gap: {
+    title: 'Total Sales did not match',
+    why: 'A department counted and saved with money unaccounted for. This does not stop the day closing and should not — a short till is a fact to record, not an entry to refuse at nine at night. But the day is now shut, so any debt recovered into it after tomorrow has to come through you. Ask on the day while people still remember: most gaps are a sale keyed as Cash that went on the card, or old debt collected today, which counts towards Total Sales and surprises people thinking only about what they sold.',
+  },
   late_repayment: {
     title: 'Credit repaid late',
     why: 'Money recorded two days or more after the day it came in, when Match your Total Sales was already done for that day. The rule allows two days; one is the habit worth having. Named here so a pattern has somewhere to show itself.',
@@ -124,9 +133,10 @@ export default function Review({ boot }) {
       loadLateRepaymentFlags(boot.staff.branch_id, days),
       loadOverLimitCreditFlags(boot.staff.branch_id, days),
       loadWrongCheckoutFlags(boot.staff.branch_id, days),
+      loadTillGapFlags(boot.staff.branch_id, days),
     ])
-      .then(([a, b, c, d]) =>
-        setFlags([...(a || []), ...(b || []), ...(c || []), ...(d || [])]))
+      .then(([a, b, c, d, e]) =>
+        setFlags([...(a || []), ...(b || []), ...(c || []), ...(d || []), ...(e || [])]))
       .catch(e => { setErr(e.message || 'could not load'); setFlags([]) })
   }, [boot.staff.branch_id, days])
 

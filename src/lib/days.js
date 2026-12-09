@@ -26,10 +26,19 @@ export const addDays = (iso, n) => {
 // date already past it — typed by hand, or left over from a device
 // whose clock was wrong — must still step backwards, or the arrows go
 // dead and the only way out is the calendar.
-export const stepDate = (iso, by, max) => {
+//
+// `min` is the same idea at the other end, added 9 December 2026 for the
+// Sales page, where how far back you may post is a real limit and not a
+// preference: a staff member gets STAFF_BACKDATE_DAYS, everyone is
+// stopped at the opening balance date. It is deliberately symmetric,
+// including the not-trapping part — a date already BELOW the floor must
+// still step forward, or a page that loads on a stale date has two dead
+// arrows instead of one.
+export const stepDate = (iso, by, max, min) => {
   if (!iso) return iso
   const next = addDays(iso, by)
   if (max && by > 0 && next > max) return iso
+  if (min && by < 0 && next < min) return iso
   return next
 }
 

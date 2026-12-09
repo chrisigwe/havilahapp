@@ -3676,6 +3676,30 @@ export async function loadWrongCheckoutFlags(branchId, days = 14) {
   return data || []
 }
 
+// A count saved with a gap (Chris, 9 December 2026: "I will like to get
+// a notification on a gap as soon as it happens. Needs a look page").
+//
+// Match your Total Sales does not refuse a gap and should not — the
+// Save button is disabled only while saving. A short till is a fact to
+// record, not an entry to block at nine at night. But till_check_done
+// asks only whether a row EXISTS, so a day saved ₦13,400 short closes
+// exactly as a matched one does, and the debt-recovery lock starts
+// running on it. Nothing said so anywhere until this.
+//
+// GM and admin only, in the function as well as on the page, like
+// review_wrong_checkout: a department's shortfall is not everybody's
+// reading.
+//
+// Returns [] rather than throwing, like the other extra flag loaders:
+// one detector failing must not empty the whole page.
+export async function loadTillGapFlags(branchId, days = 14) {
+  const { data, error } = await supabase.rpc('review_till_gap', {
+    p_branch: branchId, p_days: days,
+  })
+  if (error) return []
+  return data || []
+}
+
 export async function loadReviewFlags(branchId, days = 14) {
   const { data, error } = await supabase.rpc('review_flags', {
     p_branch: branchId, p_days: days,
