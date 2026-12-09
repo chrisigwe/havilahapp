@@ -40,6 +40,22 @@ ok('the ceiling never blocks going back', stepDate('2026-11-20', -1, TODAY), '20
 
 ok('no ceiling means no limit', stepDate('2026-11-17', 1, null), '2026-11-18')
 
+// The floor, for the Sales page: a staff member may post back only so
+// far, and nobody may cross the opening balance date.
+const FLOOR = '2026-11-10'
+ok('stepping back above the floor', stepDate('2026-11-12', -1, TODAY, FLOOR), '2026-11-11')
+ok('stepping onto the floor is allowed', stepDate('2026-11-11', -1, TODAY, FLOOR), '2026-11-10')
+ok('stepping past the floor stays put', stepDate('2026-11-10', -1, TODAY, FLOOR), '2026-11-10')
+ok('the floor never blocks going forward',
+   stepDate('2026-11-10', 1, TODAY, FLOOR), '2026-11-11')
+// A date already below the floor must still climb out, for the same
+// reason a date above the ceiling must still step back.
+ok('a date below the floor still steps forward',
+   stepDate('2026-11-05', 1, TODAY, FLOOR), '2026-11-06')
+ok('no floor means no limit going back', stepDate('2026-11-10', -1, TODAY), '2026-11-09')
+ok('both bounds at once, inside them',
+   stepDate('2026-11-14', 1, TODAY, FLOOR), '2026-11-15')
+
 // Nothing chosen yet: there is no day to move from.
 ok('an empty date steps nowhere', stepDate('', -1, TODAY), '')
 ok('a null date steps nowhere', stepDate(null, -1, TODAY), null)

@@ -27,7 +27,7 @@ import { ToastHost } from './components/Toast'
 import { registerHandlers, flush } from './lib/outbox'
 import { saveBasket, saveWriteoff, saveMovements, loadBranches,
          saveRepayment, saveCountLine, loadPendingVerifications,
-         loadUnfinishedCounts, loadMyPay,
+         loadUnfinishedCounts, loadMyPay, loadTillGapFlags,
          isClosedDayRefusal, submitPendingRepayment } from './lib/data'
 import Credit from './pages/Credit'
 import Counts from './pages/Counts'
@@ -76,8 +76,20 @@ export default function App() {
   const lastVerifiedSeen = useRef(null)
   const [justVerified, setJustVerified] = useState(0)
   const [unfinished, setUnfinished] = useState([])
+  // A count saved with money unaccounted for (Chris, 9 December 2026:
+  // "I will like to get a notification on a gap as soon as it
+  // happens"). Same shape as pendingCount above, and declared here for
+  // the same reason: the badge effect's dependency array names it.
+  const [gapCount, setGapCount] = useState(0)
+  const [gapLoaded, setGapLoaded] = useState(false)
+  const prevGaps = useRef(null)
 
   const ALERT_ROLES = OVERSIGHT
+  // A department's shortfall is not everybody's reading, so the gap
+  // alert is narrower than ALERT_ROLES — GM and admin, matching the
+  // Needs a look check itself, which refuses anyone else in the
+  // function as well as on the page.
+  const GAP_ALERT_ROLES = ['gm', 'admin']
   // Guards the role-based default-tab effect below so it applies
   // only once per real sign-in, not on every identity object
   // refresh (e.g. an auth token refresh) — declared here, before any
@@ -223,10 +235,44 @@ export default function App() {
   // only seeds the baseline; the alert starts from the second.
   useEffect(() => {
     if (!pendingLoaded) return
-    setAppBadge(pendingCount + justVerified)
+    setAppBadge(pendingCount + justVerified + gapCount)
     if (prevPending.current !== null && pendingCount > prevPending.current) pulseAlert()
     prevPending.current = pendingCount
-  }, [pendingCount, pendingLoaded, justVerified])
+  }, [pendingCount, pendingLoaded, justVerified, gapCount])
+
+  // Unmatched counts from the last day, polled on the same 60s cadence
+  // as the verification badge above and seeded the same way, so signing
+  // in never sounds for a gap that was already there.
+  //
+  // Deliberately NOT a push: nothing in this app sends one. The
+  // subscription table and the service worker are both ready and no
+  // sender exists, so a phone with the app closed hears nothing. This
+  // is the alert that works today — within a minute of a short count
+  // being saved, the tone sounds and the icon carries the number.
+  //
+  // One day, not fourteen: this is "what just happened", and the Needs
+  // a look page is where the fortnight lives.
+  useEffect(() => {
+    if (!boot?.staff || !GAP_ALERT_ROLES.includes(boot.staff.role)) {
+      setGapCount(0); setGapLoaded(false); prevGaps.current = null; return
+    }
+    let cancelled = false
+    const check = () => loadTillGapFlags(boot.staff.branch_id, 1)
+      .then(rows => {
+        if (cancelled) return
+        setGapCount((rows || []).filter(r => !r.handled).length)
+        setGapLoaded(true)
+      })
+    check()
+    const id = setInterval(check, 60000)
+    return () => { cancelled = true; clearInterval(id) }
+  }, [boot?.staff?.branch_id, boot?.staff?.role])
+
+  useEffect(() => {
+    if (!gapLoaded) return
+    if (prevGaps.current !== null && gapCount > prevGaps.current) pulseAlert()
+    prevGaps.current = gapCount
+  }, [gapCount, gapLoaded])
 
   // "Your count was verified" — for the person who DID the count, so
   // it runs for every role, unlike ALERT_ROLES which is about work

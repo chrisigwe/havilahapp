@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { dayToOpenOn } from '../lib/openingday'
-import { lagosDaysAgo, lagosHour, lagosToday, methodLabel, naira, paymentSummary, roomChargeDept, startingDept, tierLabel, whoRecorded } from '../lib/format'
+import { lagosDaysAgo, lagosHour, lagosToday, methodLabel, naira, paymentSummary, roomChargeDept, startingDept, stepDate, tierLabel, whoRecorded } from '../lib/format'
 import { checkRepeatSale, loadStockMap, loadPopular, loadToday, saveBasket, saveWriteoff,
          loadDailyFinancials, loadCustomers, createCustomer, loadBranchOwed,
          loadReceptionRoomSales, loadRoomDebtRecovered, withRoomNights, NIGHTS_AS_SALES_FROM,
@@ -1267,7 +1267,31 @@ export default function SalesEntry({ boot }) {
 
       {canBackdate ? (
         <div className="mt-2">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+          {/* Arrows either side of the date box (Chris, 9 December
+              2026: "Put an arrow/next button on the Sales page date").
+              The same control Daily sales already has — ‹ › as h-12
+              squares — so it is the one staff already know, rather
+              than a second idea about moving a day.
+
+              A day at a time is how this page is actually moved:
+              yesterday's entries keyed this morning. The phone's own
+              date picker takes four taps to do that.
+
+              No day-name row above it, unlike Daily sales. The pinned
+              amber band already says which day this is, and the
+              comments through this header record how hard it has been
+              fought to keep Sell Item above the fold.
+
+              Bounds come from stepDate, so neither arrow can post into
+              the future or past the backdate floor, and the disabled
+              states mean they go grey before they go nowhere. */}
+          <button type="button" aria-label="The day before"
+            onClick={() => setDate(stepDate(date, -1, todayDate, earliestDate))}
+            disabled={!!earliestDate && date <= earliestDate}
+            className="h-12 w-12 shrink-0 rounded-xl bg-surface border border-line text-xl font-bold disabled:opacity-30">
+            ‹
+          </button>
           <input type="date" value={date} max={todayDate} min={earliestDate}
             onChange={e => {
               const v = e.target.value
@@ -1286,6 +1310,12 @@ export default function SalesEntry({ boot }) {
             }}
             className={`h-12 px-3 rounded-xl bg-surface border tnum ${needsReason
               ? 'border-amber text-amber' : offToday ? 'border-amber/40' : 'border-line'}`} />
+          <button type="button" aria-label="The day after"
+            onClick={() => setDate(stepDate(date, 1, todayDate, earliestDate))}
+            disabled={date >= todayDate}
+            className="h-12 w-12 shrink-0 rounded-xl bg-surface border border-line text-xl font-bold disabled:opacity-30">
+            ›
+          </button>
           </div>
           {/* The reason is asked once, in the payment sheet, at the
               moment the sale is saved (Chris, 19 October 2026). It was
