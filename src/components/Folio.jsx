@@ -149,11 +149,20 @@ export default function Folio({ boot, room, onClose, onChanged }) {
   // and the row below decides for itself whether there is anything to
   // show. Failure returns [] rather than throwing — a stranded deposit
   // is worth surfacing, never worth emptying the bill over.
+  //
+  // Reads `data` and not `stay`/`folio`: those are destructured out of
+  // it further down, AFTER the early return, so naming them here is a
+  // use before initialisation. It shipped that way for a few minutes
+  // on 14 December and took the whole folio down with
+  // "Cannot access 'Ee' before initialization" -- a hook's dependency
+  // array is evaluated during render, so a const declared below it
+  // does not exist yet. tools/check-tdz.mjs did not catch it.
   useEffect(() => {
-    if (!stay?.guest_id) { setHeldElsewhere([]); return }
-    loadGuestHeldNoShows(staff.branch_id, stay.guest_id, room.stay_id)
+    const guestId = data?.stay?.guest_id
+    if (!guestId) { setHeldElsewhere([]); return }
+    loadGuestHeldNoShows(staff.branch_id, guestId, room.stay_id)
       .then(setHeldElsewhere).catch(() => setHeldElsewhere([]))
-  }, [staff.branch_id, stay?.guest_id, room.stay_id, folio?.total_paid])
+  }, [staff.branch_id, data?.stay?.guest_id, room.stay_id, data?.folio?.total_paid])
   useEffect(() => {
     if (!billToOpen) return
     const t = setTimeout(() => {
