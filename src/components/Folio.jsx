@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { naira, methodLabel, lagosToday, lagosDaysAgo, lagosTime, nightsBetween, partPaidNote, roomChargeDept, seesStayTimes, cyclesFor, friendlyStayError, addDays } from '../lib/format'
-import { billedToLabel, checkOutStay, loadFreeRooms, loadStayMoves, moveStayRoom, undoLastRoomMove, loadCustomers, linkCustomerToGuest, recordStayCredit, checkRepeatPayment, checkRepeatRepayment, deleteOrderItem, deleteStay, extendStayTo, loadBranchStaySettings, loadFolio, loadSponsorGuestIds, loadSponsorParties, cancelStay, markNoShow, carryDepositForward, loadGuestOpenBookings, moveRoomChargeDate, recordStayPayment, reopenStay, saveRepaymentByCredit, searchSimilarGuests, settleBilledToStays, unlinkCustomerFromGuest, updateOrderItem, updateOverstayFee, updateStayBillTo, updateStayDetails } from '../lib/data'
+import { billedToLabel, checkOutStay, loadFreeRooms, loadStayMoves, moveStayRoom, undoLastRoomMove, loadCustomers, linkCustomerToGuest, recordStayCredit, checkRepeatPayment, checkRepeatRepayment, deleteOrderItem, deleteStay, extendStayTo, loadBranchStaySettings, loadFolio, loadGuestHeldNoShows, loadSponsorGuestIds, loadSponsorParties, cancelStay, markNoShow, carryDepositForward, loadGuestOpenBookings, moveRoomChargeDate, recordStayPayment, reopenStay, saveRepaymentByCredit, searchSimilarGuests, settleBilledToStays, unlinkCustomerFromGuest, updateOrderItem, updateOverstayFee, updateStayBillTo, updateStayDetails } from '../lib/data'
 import { useToast } from '../components/Toast'
 import PaymentMethodPicker, { paymentParts, paymentAllocated } from './PaymentMethodPicker'
 import FolioStatement from './FolioStatement'
@@ -32,6 +32,11 @@ export default function Folio({ boot, room, onClose, onChanged }) {
   const [sponsorParties, setSponsorParties] = useState([])
   const [cancelDraft, setCancelDraft] = useState(null)
   const [noShow, setNoShow] = useState(null)
+  // Deposits sitting on this guest's own no-shows, offered on the
+  // booking that is owed money. See loadGuestHeldNoShows for why this
+  // is here and not on the no-show's own folio: that folio cannot be
+  // opened at all.
+  const [heldElsewhere, setHeldElsewhere] = useState([])
   const toast = useToast()
   const [data, setData] = useState(null)
   const [branchSettings, setBranchSettings] = useState(null)
@@ -139,6 +144,16 @@ export default function Folio({ boot, room, onClose, onChanged }) {
   useEffect(() => {
     tracked("The branch's stay settings", loadBranchStaySettings(staff.branch_id)).then(setBranchSettings).catch(() => setBranchSettings(null))
   }, [staff.branch_id])
+  // Runs for any stay of this guest, not only one that currently owes:
+  // the folio is opened before a payment is recorded and again after,
+  // and the row below decides for itself whether there is anything to
+  // show. Failure returns [] rather than throwing — a stranded deposit
+  // is worth surfacing, never worth emptying the bill over.
+  useEffect(() => {
+    if (!stay?.guest_id) { setHeldElsewhere([]); return }
+    loadGuestHeldNoShows(staff.branch_id, stay.guest_id, room.stay_id)
+      .then(setHeldElsewhere).catch(() => setHeldElsewhere([]))
+  }, [staff.branch_id, stay?.guest_id, room.stay_id, folio?.total_paid])
   useEffect(() => {
     if (!billToOpen) return
     const t = setTimeout(() => {
@@ -1004,6 +1019,27 @@ export default function Folio({ boot, room, onClose, onChanged }) {
     setBusy(false)
   }
 
+  // Bring a deposit IN from one of this guest's no-shows, onto the
+  // booking being looked at. The mirror of doCarryForward, which
+  // pushes it out from the no-show's own folio; same function
+  // underneath, same four refusals in the database.
+  async function doBringHeldIn(src) {
+    const owed = Math.max(0, Number(totalOutstanding || 0))
+    const move = Math.min(Number(src.total_paid || 0), owed)
+    if (!(move > 0.009)) return
+    setBusy(true)
+    try {
+      await carryDepositForward({
+        fromStayId: src.stay_id, toStayId: room.stay_id, amount: move,
+      })
+      toast(`${naira(move)} brought over from the no-show`, 'success')
+      setHeldElsewhere(await loadGuestHeldNoShows(staff.branch_id, stay?.guest_id, room.stay_id))
+      refresh()
+      onChanged?.()
+    } catch (e) { toast(friendlyStayError(e) || e.message, 'error') }
+    setBusy(false)
+  }
+
   async function doCarryForward(target) {
     if (!noShow) return
     // Never more than that booking needs, and never more than is held:
@@ -1311,6 +1347,28 @@ export default function Folio({ boot, room, onClose, onChanged }) {
             </p>
           )}
         </div>
+
+        {/* A deposit of this guest's, sitting on a no-show, while this
+            booking is being asked for money. Directly above Record
+            payment on purpose: this is the moment somebody is about to
+            charge him for something he has already paid. */}
+        {owes && heldElsewhere.map(h => (
+          <div key={h.stay_id}
+            className="mt-4 rounded-2xl border border-amber bg-amber/10 p-4">
+            <div className="font-semibold">
+              {naira(h.total_paid)} already paid, held on a no-show
+            </div>
+            <p className="text-dim text-sm mt-1">
+              {dShort(h.check_in_date)} to {dShort(h.scheduled_out)} — they paid and did
+              not arrive. It is not refunded, and it can go on this booking instead.
+            </p>
+            <button type="button" disabled={busy}
+              onClick={() => doBringHeldIn(h)}
+              className="mt-3 w-full h-12 rounded-xl bg-amber text-ink font-semibold disabled:opacity-40">
+              Put {naira(Math.min(Number(h.total_paid || 0), Math.max(0, Number(totalOutstanding || 0))))} on this booking
+            </button>
+          </div>
+        ))}
 
         {/* Where the debt sits. The Outstanding figure above counts THREE
             things: this folio, department credit on a linked customer

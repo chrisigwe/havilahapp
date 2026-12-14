@@ -2747,6 +2747,34 @@ export async function carryDepositForward({ fromStayId, toStayId, amount }) {
 // Two queries: v_stay_folio is a VIEW and PostgREST cannot resolve an
 // embed from a view back to its source, so the room numbers are looked
 // up separately rather than joined.
+// This guest's no-shows that are still holding money.
+//
+// Nothing in the app lists a no_show stay. The room board drops it —
+// that is the point of marking one, the room goes back on sale — and
+// the recent-checkouts search filters on status 'checked_out'. So the
+// folio of a no-show cannot be opened again once the sheet is closed,
+// and the money on it is unreachable.
+//
+// Mr Okongwu Charles, 14 December 2026: N80,000 paid in advance, rang
+// to say he was coming a day late, marked a no-show. The next booking
+// was made and room 105 read "N80,000 due · tap to take payment" — on
+// a man who had already paid. The deposit was four taps away in the
+// database and nowhere at all in the app.
+//
+// So it is offered where the need actually arises: on the folio of the
+// booking that is owed money, at the moment somebody is about to ask
+// him for it again.
+export async function loadGuestHeldNoShows(branchId, guestId, exceptStayId) {
+  if (!branchId || !guestId) return []
+  const { data, error } = await supabase.from('v_stay_folio')
+    .select('stay_id, room_id, check_in_date, scheduled_out, total_paid')
+    .eq('branch_id', branchId).eq('guest_id', guestId).eq('status', 'no_show')
+    .order('check_in_date', { ascending: false })
+  if (error) return []            // never empty the folio over this
+  return (data || [])
+    .filter(r => r.stay_id !== exceptStayId && Number(r.total_paid || 0) > 0.009)
+}
+
 export async function loadGuestOpenBookings(branchId, guestId, exceptStayId) {
   if (!branchId || !guestId) return []
   const { data, error } = await supabase.from('v_stay_folio')
