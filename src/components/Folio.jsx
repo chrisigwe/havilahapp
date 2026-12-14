@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { naira, methodLabel, lagosToday, lagosDaysAgo, lagosTime, nightsBetween, partPaidNote, roomChargeDept, seesStayTimes, cyclesFor, friendlyStayError, addDays } from '../lib/format'
-import { billedToLabel, checkOutStay, loadFreeRooms, loadStayMoves, moveStayRoom, undoLastRoomMove, loadCustomers, linkCustomerToGuest, recordStayCredit, checkRepeatPayment, checkRepeatRepayment, deleteOrderItem, deleteStay, extendStayTo, loadBranchStaySettings, loadFolio, loadGuestHeldNoShows, loadSponsorGuestIds, loadSponsorParties, cancelStay, markNoShow, carryDepositForward, loadGuestOpenBookings, moveRoomChargeDate, recordStayPayment, reopenStay, saveRepaymentByCredit, searchSimilarGuests, settleBilledToStays, unlinkCustomerFromGuest, updateOrderItem, updateOverstayFee, updateStayBillTo, updateStayDetails } from '../lib/data'
+import { billedToLabel, checkOutStay, loadFreeRooms, loadStayMoves, moveStayRoom, undoLastRoomMove, loadCustomers, linkCustomerToGuest, recordStayCredit, checkRepeatPayment, checkRepeatRepayment, deleteOrderItem, deleteStay, extendStayTo, loadBranchStaySettings, loadFolio, loadGuestHeldNoShows, loadSponsorGuestIds, loadSponsorParties, cancelStay, markNoShow, carryDepositForward, loadGuestOpenBookings, moveRoomChargeDate, postponeStay, recordStayPayment, reopenStay, saveRepaymentByCredit, searchSimilarGuests, settleBilledToStays, unlinkCustomerFromGuest, updateOrderItem, updateOverstayFee, updateStayBillTo, updateStayDetails } from '../lib/data'
 import { useToast } from '../components/Toast'
 import PaymentMethodPicker, { paymentParts, paymentAllocated } from './PaymentMethodPicker'
 import FolioStatement from './FolioStatement'
@@ -981,6 +981,27 @@ export default function Folio({ boot, room, onClose, onChanged }) {
   // A booking nobody turned up for. Marking it first is the urgent
   // half -- it frees the room, which may be sellable tonight -- and
   // what happens to the money is the question after.
+  // He did not arrive, and he told you when he is coming. The booking
+  // moves; the money stays on it because it never leaves. One step in
+  // place of three — and on 14 December two of those three were broken
+  // when the desk reached them.
+  async function doPostpone() {
+    if (!noShow?.comingOn) return
+    setBusy(true)
+    try {
+      const res = await postponeStay({
+        stayId: room.stay_id, newCheckIn: noShow.comingOn, reason: noShow.reason,
+      })
+      toast(`Moved to ${dShort(res?.check_in_date || noShow.comingOn)}`
+        + (Number(res?.held || 0) > 0.009
+            ? ` · ${naira(res.held)} still on it` : ''), 'success')
+      setNoShow(null)
+      refresh()
+      onChanged?.()
+    } catch (e) { toast(friendlyStayError(e) || e.message, 'error') }
+    setBusy(false)
+  }
+
   async function doMarkNoShow() {
     if (!noShow) return
     setBusy(true)
@@ -2798,9 +2819,35 @@ export default function Folio({ boot, room, onClose, onChanged }) {
               <input value={noShow.reason}
                 onChange={e => setNoShow(n => ({ ...n, reason: e.target.value }))}
                 className="mt-1 w-full h-12 px-3 rounded-xl bg-surface border border-line" />
-              <button onClick={doMarkNoShow} disabled={busy}
+
+              {/* The whole point of the change (Chris, 14 December
+                  2026). Leave it blank and this is the no-show it
+                  always was. Put a day in and the booking moves there
+                  instead — same room, same nights, same money, which
+                  never has to be carried anywhere because it never
+                  leaves the stay. */}
+              <label className="block mt-6 text-dim text-sm">
+                Is he coming another day? Leave blank if not
+              </label>
+              <input type="date" value={noShow.comingOn || ''}
+                min={checkIn ? addDays(checkIn, 1) : lagosToday()}
+                onChange={e => setNoShow(n => ({ ...n, comingOn: e.target.value }))}
+                className="mt-1 w-full h-12 px-3 rounded-xl bg-surface border border-line tnum" />
+              {!!noShow.comingOn && (
+                <p className="text-dim text-sm mt-2">
+                  The booking moves to that day, keeping this room and the same
+                  number of nights. Anything already paid stays on it, so there
+                  is nothing to move afterwards.
+                </p>
+              )}
+
+              <button onClick={noShow.comingOn ? doPostpone : doMarkNoShow} disabled={busy}
                 className="mt-8 w-full h-16 rounded-2xl bg-amber text-bg text-xl font-bold disabled:opacity-40">
-                {busy ? 'Marking…' : 'They did not arrive'}
+                {busy
+                  ? (noShow.comingOn ? 'Moving…' : 'Marking…')
+                  : noShow.comingOn
+                    ? `Move to ${dShort(noShow.comingOn)}`
+                    : 'They did not arrive'}
               </button>
               <button onClick={() => setNoShow(null)} className="mt-3 w-full h-12 text-dim">
                 Leave it as it is

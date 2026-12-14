@@ -2724,6 +2724,25 @@ export async function markNoShow({ stayId, reason }) {
   return data
 }
 
+// He did not arrive, and he said which day he is coming instead.
+//
+// Not a no-show followed by a second booking followed by a carry: the
+// booking itself moves, so the money never travels, because it never
+// leaves the stay. Chris, 14 December 2026: "two is easier, just one
+// step we dont need to create a new booking and then putting the money
+// to the new booking".
+//
+// Same nights, same room, same rate. The database refuses a clash on
+// the new dates and names the room, because moving somebody to a
+// different room stays a deliberate act of its own.
+export async function postponeStay({ stayId, newCheckIn, reason }) {
+  const { data, error } = await supabase.rpc('postpone_stay', {
+    p_stay: stayId, p_new_check_in: newCheckIn, p_reason: reason || null,
+  })
+  if (error) throw error
+  return data
+}
+
 // The house keeps a no-show's money (Chris: no refunds). For a regular
 // it can go onto their next booking instead. Whatever is NOT moved
 // stays on the no-show, which bills exactly what it holds -- so "keep
