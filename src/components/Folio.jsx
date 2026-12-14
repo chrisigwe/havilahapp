@@ -975,6 +975,35 @@ export default function Folio({ boot, room, onClose, onChanged }) {
     setBusy(false)
   }
 
+  // The money on a no-show, reachable on any later day.
+  //
+  // Until now it was not. `others` is loaded in doMarkNoShow and in
+  // doCarryForward and nowhere else, so the screen that decides what
+  // happens to the money existed only in the minute after somebody
+  // pressed the button. Open the folio again the same evening and
+  // there was no route to it at all.
+  //
+  // Mr Okongwu Charles, 14 December 2026: N80,000 paid in advance for
+  // room 105, rang to say he was coming a day late, marked a no-show
+  // at 12:04. By the evening the app could not put that money on the
+  // booking he had already made for the next day, and the database
+  // function refuses a SQL session because it wants signed-in staff -
+  // correctly. The money was stranded by the screen, not by the rule.
+  //
+  // held is the folio's own total_paid: a no_show bills exactly what
+  // it holds, so what is still on the stay IS what is still held, and
+  // it falls as each carry moves money off.
+  async function openHeldMoney() {
+    const held = Number(folio?.total_paid || 0)
+    if (!(held > 0.009)) return
+    setBusy(true)
+    try {
+      const others = await loadGuestOpenBookings(staff.branch_id, stay?.guest_id, room.stay_id)
+      setNoShow({ reason: 'Did not arrive', done: true, held, others })
+    } catch (e) { toast(friendlyStayError(e) || e.message, 'error') }
+    setBusy(false)
+  }
+
   async function doCarryForward(target) {
     if (!noShow) return
     // Never more than that booking needs, and never more than is held:
@@ -2205,6 +2234,18 @@ export default function Folio({ boot, room, onClose, onChanged }) {
               className="w-full py-4 flex items-center justify-between text-left border-b border-line">
               <span className="text-sm">Did not arrive</span>
               <span className="text-dim">&rsaquo;</span>
+            </button>
+          )}
+          {/* A no-show already marked, still holding money. The way in
+              to the same screen, on any later day. Shows the amount on
+              the row so nobody has to open it to find out whether
+              there is anything to deal with. */}
+          {room.status === 'no_show' && Number(folio?.total_paid || 0) > 0.009 && (
+            <button onClick={openHeldMoney} disabled={busy}
+              className="w-full py-4 flex items-center justify-between text-left border-b border-line
+                         disabled:opacity-40">
+              <span className="text-sm">Money held on this no-show</span>
+              <span className="tnum text-amber font-semibold">{naira(folio.total_paid)}</span>
             </button>
           )}
           {/* Only a booking nobody has checked into. A guest already in
