@@ -2783,6 +2783,19 @@ export async function carryDepositForward({ fromStayId, toStayId, amount }) {
 // So it is offered where the need actually arises: on the folio of the
 // booking that is owed money, at the moment somebody is about to ask
 // him for it again.
+// Whose birthday it is today at this branch (Chris, 15 December 2026).
+//
+// Through an RPC and never the table: payroll_employee holds salaries
+// and bank accounts, and every member of staff at the branch reads
+// this banner. birthdays_today() returns a list of names and nothing
+// else, and it is the function, not the caller, that decides what
+// leaves that table.
+export async function loadBirthdaysToday(branchId) {
+  const { data, error } = await supabase.rpc('birthdays_today', { p_branch: branchId })
+  if (error) throw error
+  return data || []
+}
+
 export async function loadGuestHeldNoShows(branchId, guestId, exceptStayId) {
   if (!branchId || !guestId) return []
   const { data, error } = await supabase.from('v_stay_folio')

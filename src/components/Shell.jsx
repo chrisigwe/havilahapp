@@ -4,6 +4,7 @@ import Logo from './Logo'
 import PendingBanner from './PendingBanner'
 import UpdateBanner from './UpdateBanner'
 import StaffOfMonthBanner from './StaffOfMonthBanner'
+import BirthdayBanner from './BirthdayBanner'
 import ReservationBanner from './ReservationBanner'
 import NavIcon from './NavIcon'
 import { tabsFor, countBadgeTabFor } from '../lib/tabs'
@@ -420,6 +421,11 @@ export default function Shell({ staff, tab, onTab, children,
           (29 October 2026). The tint needs something solid behind it. */}
       <div className="hv-under-nav lg:static bg-bg">
         <StaffOfMonthBanner branchId={staff.branch_id} />
+        {/* Inside the same pinned slot, not beside it: two sticky
+            elements at the same top would land on top of each other,
+            and on a day that carries both a winner and a birthday
+            these simply stack and the slot grows. */}
+        <BirthdayBanner branchId={staff.branch_id} />
       </div>
       {['front_desk', 'manager', 'gm', 'admin'].includes(staff.role) && (
         <ReservationBanner branchId={staff.branch_id} tab={tab} onTab={onTab} />
