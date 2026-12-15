@@ -1,6 +1,6 @@
 // The banner's sentence. Plural names are where a greeting like this
 // goes wrong, and it is read by everyone at the branch, all day.
-import { calledBy, joinNames, birthdayLine } from '../src/lib/birthday.js'
+import { calledBy, withoutStaffTag, nameOf, joinNames, birthdayLine } from '../src/lib/birthday.js'
 
 let pass = 0, fail = 0
 const eq = (name, got, want) => {
@@ -27,6 +27,32 @@ eq('empty list', joinNames([]), '')
 eq('no list at all', joinNames(undefined), '')
 // A blank name in the list must not leave a dangling comma.
 eq('a blank among them', joinNames(['Kate Nwosu', '', 'Joseph Eze']), 'Kate and Joseph')
+
+// Staff nobody knows by their full name are greeted by their AKA, which
+// is the name their credit account carries — so it arrives tagged.
+eq('the ledger tag comes off', withoutStaffTag('Manager Jeff (staff)'), 'Manager Jeff')
+eq('tagged in capitals', withoutStaffTag('Excel (STAFF)'), 'Excel')
+eq('no tag to take off', withoutStaffTag('Excel'), 'Excel')
+eq('a tag and nothing else', withoutStaffTag('(staff)'), '')
+eq('no aka at all', withoutStaffTag(null), '')
+
+// An AKA is used whole. Cutting it to a first name would greet
+// "Manager Jeff" as "Manager".
+eq('an aka is not shortened', nameOf({ full_name: 'OKEKE, JEFFERSON', aka: 'Manager Jeff (staff)' }), 'Manager Jeff')
+eq('no aka falls back to the record', nameOf({ full_name: 'ONWUDIOFU, SEBASTIAN CHINEDU', aka: null }), 'Sebastian')
+eq('a blank aka falls back too', nameOf({ full_name: 'Kate Nwosu', aka: '   ' }), 'Kate')
+eq('an aka of only the tag falls back', nameOf({ full_name: 'Kate Nwosu', aka: '(staff)' }), 'Kate')
+eq('the old bare-name shape still works', nameOf('JOSEPH EZE'), 'Joseph')
+eq('nothing at all', nameOf(null), '')
+
+// Mixed rows, which is what a day with two birthdays actually sends.
+eq('an aka and a full name together',
+   joinNames([{ full_name: 'OKEKE, JEFFERSON', aka: 'Manager Jeff (staff)' },
+              { full_name: 'Kate Nwosu', aka: null }]),
+   'Manager Jeff and Kate')
+eq('the line, from rows',
+   birthdayLine([{ full_name: 'OKEKE, JEFFERSON', aka: 'Manager Jeff (staff)' }]),
+   'Happy Birthday, Manager Jeff!')
 
 eq('the whole line', birthdayLine(['Kate Nwosu']), 'Happy Birthday, Kate!')
 eq('two of them', birthdayLine(['Kate Nwosu', 'Joseph Eze']), 'Happy Birthday, Kate and Joseph!')

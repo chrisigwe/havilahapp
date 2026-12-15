@@ -29,8 +29,33 @@ export function calledBy(fullName) {
     : first
 }
 
+// Some staff are not known by any part of their full name at all
+// (Chris, 15 December 2026: "some of the staff are not known with their
+// full names, lets use Also Know as"). The payroll record already
+// carries that name: "Known as (for their credit account)", which is
+// also what their credit account is called, so it usually arrives with
+// "(staff)" on the end. That suffix belongs on a ledger, not on a
+// greeting.
+//
+// An AKA is the whole name, not a first name: "Manager Jeff" must stay
+// "Manager Jeff" and never be cut down to "Manager". So it is used as
+// typed, with only the suffix taken off.
+export function withoutStaffTag(aka) {
+  return String(aka || '').replace(/\(staff\)/ig, '').trim()
+}
+
+// A row is { full_name, aka }. A plain string is still accepted so that
+// the banner keeps working against the older birthdays_today(), which
+// returned bare names — between deploying this and replacing that
+// function, the app reads the old shape for a while.
+export function nameOf(row) {
+  if (typeof row === 'string') return calledBy(row)
+  if (!row) return ''
+  return withoutStaffTag(row.aka) || calledBy(row.full_name)
+}
+
 export function joinNames(names) {
-  const xs = (names || []).map(calledBy).filter(Boolean)
+  const xs = (names || []).map(nameOf).filter(Boolean)
   if (!xs.length) return ''
   if (xs.length === 1) return xs[0]
   if (xs.length === 2) return `${xs[0]} and ${xs[1]}`
