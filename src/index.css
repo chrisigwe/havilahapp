@@ -430,3 +430,44 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover { opacity:
   background: linear-gradient(180deg,
     #c2453a 0 33.33%, #e8b04d 33.33% 66.66%, #4f8c62 66.66% 100%);
 }
+
+/* ---------------------------------------------------------------
+   Easter — Good Friday to Easter Monday (Chris, 15 December 2026:
+   "Also add Easter holiday template" · "Nigerian Easter Holidays").
+
+   Four days, and the date moves five weeks between years, so
+   src/lib/season.js works it out with the computus rather than
+   holding a list. Everything below is the same shape as Christmas
+   above: one class on <html>, tokens and a ribbon, no layout.
+
+   THE SAME RULE ABOUT RED. Red means money owed in this app, so the
+   Easter ribbon carries none — violet, gold and a spring green. The
+   liturgical colour of the season is violet, which is also the one
+   strong colour this app has never used for a figure, so there is
+   nothing for a barman to misread at eleven at night.
+   --------------------------------------------------------------- */
+.easter {
+  --color-bg: #0e1316;       /* a shade cooler than the year-round green-black */
+  --color-surface: #192126;
+  --color-raise: #222c33;
+  --color-line: #2c3942;
+}
+.easter .hv-nav::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg,
+    #7c5cbf 0 33.33%, #e8b04d 33.33% 66.66%, #6fae7d 66.66% 100%);
+}
+.easter .hv-tabbar > * { border-top-color: #43386b; }
+.easter .hv-rail { border-right-color: transparent; }
+.easter .hv-rail::after {
+  content: "";
+  position: absolute;
+  top: 0; bottom: 0;
+  right: -1px;
+  width: 3px;
+  background: linear-gradient(180deg,
+    #7c5cbf 0 33.33%, #e8b04d 33.33% 66.66%, #6fae7d 66.66% 100%);
+}

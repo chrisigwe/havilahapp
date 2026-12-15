@@ -10,7 +10,7 @@ import DailySales from './pages/DailySales'
 import RoomBoard from './pages/RoomBoard'
 import StaySettings from './pages/StaySettings'
 import { audioReady, pulseAlert, setAppBadge, unlockAudio } from './lib/alert'
-import { isChristmas, SEASON_CLASS } from './lib/season'
+import { SEASON_CLASSES, seasonFor } from './lib/season'
 import { lagosToday } from './lib/format'
 import Catalog from './pages/Catalog'
 import Payroll from './pages/Payroll'
@@ -51,9 +51,18 @@ export default function App() {
   // days: without it, a screen opened on the 26th would still be
   // wearing a ribbon on the 28th. Nothing else in the app knows the
   // season exists.
+  //
+  // Easter joined Christmas on 15 December 2026, so this sets ONE
+  // class or none rather than toggling a single one. Every season is
+  // removed before the current one goes on: two classes at once would
+  // give whichever is later in the stylesheet, silently, and a season
+  // that ended would otherwise need its own removal remembering.
   useEffect(() => {
-    const dress = () => document.documentElement.classList
-      .toggle(SEASON_CLASS, isChristmas(lagosToday()))
+    const dress = () => {
+      const now = seasonFor(lagosToday())
+      const cl = document.documentElement.classList
+      for (const c of SEASON_CLASSES) cl.toggle(c, c === now)
+    }
     dress()
     const t = setInterval(dress, 1800000)
     return () => clearInterval(t)
