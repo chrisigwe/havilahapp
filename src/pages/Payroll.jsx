@@ -713,6 +713,44 @@ function EmployeeSheet({ value, employees, final, onClose, onSaved, toast, branc
             {txt('bank_name', 'Bank')}
             {txt('bank_account', 'Account number')}
             {txt('started_on', 'Started (YYYY-MM-DD)')}
+            {/* A day and a month, never a date (Chris, 15 December 2026,
+                asked for day and month only). Two pickers rather than a
+                date box because a date box has a year in it, and a year
+                typed here would sit in the database as somebody's age
+                for as long as the app exists. There is nowhere to put
+                one.
+
+                Either both are set or neither is: the column constraint
+                refuses half a birthday, so clearing one clears the
+                other here rather than letting a save fail at the desk. */}
+            <label className="block mt-3 text-dim text-sm">Birthday (optional)</label>
+            <div className="flex gap-2 mt-1">
+              <select value={f.birth_day ?? ''}
+                onChange={e => { const d = e.target.value
+                  set('birth_day', d ? Number(d) : null)
+                  if (!d) set('birth_month', null) }}
+                className="h-12 w-28 px-3 rounded-xl bg-raise border border-line">
+                <option value="">Day</option>
+                {Array.from({ length: 31 }, (_, i) => i + 1).map(d => (
+                  <option key={d} value={d}>{d}</option>
+                ))}
+              </select>
+              <select value={f.birth_month ?? ''}
+                onChange={e => { const m = e.target.value
+                  set('birth_month', m ? Number(m) : null)
+                  if (!m) set('birth_day', null) }}
+                className="h-12 flex-1 px-3 rounded-xl bg-raise border border-line">
+                <option value="">Month</option>
+                {['January', 'February', 'March', 'April', 'May', 'June', 'July',
+                  'August', 'September', 'October', 'November', 'December'].map((nm, i) => (
+                  <option key={nm} value={i + 1}>{nm}</option>
+                ))}
+              </select>
+            </div>
+            <p className="text-dim text-xs mt-1">
+              The day and the month only. The app never keeps anyone's year of
+              birth, so no age can be read out of it.
+            </p>
             <p className="text-dim text-xs mt-4">
               Leaving is recorded as a date, never a deletion — past months must stay intact.
             </p>
