@@ -141,6 +141,7 @@ export default function Shell({ staff, tab, onTab, children,
   // this header and needs it, and it is written on resize, not per
   // frame.
   const shellRef = useRef(null)
+  const scrollRef = useRef(null)
   const barRef = useRef(null)
   const TITLE_RUN = 52   // px of scroll the handover takes
 
@@ -161,8 +162,14 @@ export default function Shell({ staff, tab, onTab, children,
     window.addEventListener('resize', measure)
     return () => { ro?.disconnect(); window.removeEventListener('resize', measure) }
   }, [])
+  // The scroller, which is now an element and not the document
+  // (15 December 2026). scrollnav.js is untouched: it was always pure
+  // arithmetic over a position and a maximum, and only where those two
+  // numbers come from has changed.
   useEffect(() => {
-    navRef.current = navStart(window.scrollY)
+    const sc = scrollRef.current
+    if (!sc) return
+    navRef.current = navStart(sc.scrollTop)
     let frame = 0
     const paint = (y) => {
       const el = barRef.current
@@ -170,12 +177,12 @@ export default function Shell({ staff, tab, onTab, children,
       const t = Math.min(1, Math.max(0, y / TITLE_RUN))
       el.style.setProperty('--hv-t', t.toFixed(3))
     }
-    paint(window.scrollY)
+    paint(sc.scrollTop)
     const onScroll = () => {
       if (frame) return
       frame = requestAnimationFrame(() => {
         frame = 0
-        const y = window.scrollY
+        const y = sc.scrollTop
         // Before the movement guard below: the title tracks the scroll
         // continuously, while the tab bar only reacts to a deliberate
         // push in one direction.
@@ -185,20 +192,28 @@ export default function Shell({ staff, tab, onTab, children,
         // a list springs the page past its own height and back within a
         // fraction of a second, which read naively is down-up-down
         // inside one 200ms slide and leaves the bar resting halfway.
-        const max = document.documentElement.scrollHeight - window.innerHeight
+        const max = sc.scrollHeight - sc.clientHeight
         const next = navStep(navRef.current, y, max, performance.now())
         if (next.down !== navRef.current.down) setNavDown(next.down)
         navRef.current = next
       })
     }
-    window.addEventListener('scroll', onScroll, { passive: true })
+    sc.addEventListener('scroll', onScroll, { passive: true })
     return () => {
-      window.removeEventListener('scroll', onScroll)
+      sc.removeEventListener('scroll', onScroll)
       if (frame) cancelAnimationFrame(frame)
     }
   }, [])
   // A tab change scrolls to a new page; the bar must be there when it does.
+  //
+  // The scroller is one element that outlives the page inside it, so
+  // unlike the document it does NOT come to rest at the top on its own
+  // when a shorter page replaces a longer one — it would keep the old
+  // offset and open the new tab part-way down. Hence the explicit
+  // reset, which also makes navStart(0) below true rather than
+  // hopeful.
   useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 })
     setNavDown(false)
     navRef.current = navStart(0)
     barRef.current?.style.setProperty('--hv-t', '0')
@@ -233,7 +248,11 @@ export default function Shell({ staff, tab, onTab, children,
     if (lastTab.current !== tab) { lastTab.current = tab; setPopKey(n => n + 1) }
   }, [tab])
   return (
-    <div ref={shellRef} className="min-h-dvh pb-24 lg:pb-8">
+    // The shell is exactly the screen and never scrolls. Everything
+    // that used to scroll the document now scrolls inside .hv-scroll
+    // below. See the note on html/body in index.css: this is what
+    // leaves the tab bar no scroller to be captured by.
+    <div ref={shellRef} className="h-dvh overflow-hidden">
       {/* Laptop and desktop: the tabs live in a left sidebar instead of the
           floating bar. Same tabs, same More items, same badges — taken from
           the same lists, so the two layouts cannot drift apart. */}
@@ -318,6 +337,13 @@ export default function Shell({ staff, tab, onTab, children,
       {/* The bar stays; the page title below it is what moves. Both the
           logo and the branch picker keep their places, so nothing a
           thumb is used to reaching moves around while scrolling. */}
+      {/* The one thing on the page that scrolls. The header below keeps
+          `position: sticky` and now sticks to this element rather than
+          to the viewport, which is what sticky is for; .hv-under-nav
+          pins beneath it the same way. The bottom padding that used to
+          sit on the shell comes here, so the last row of a list still
+          clears the tab bar. */}
+      <div ref={scrollRef} className="hv-scroll h-full overflow-y-auto pb-24 lg:pb-8">
       <header ref={barRef} className="lg:hidden hv-nav hv-nav--parted px-5 pt-4 pb-3">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-baseline gap-2 min-w-0">
@@ -403,6 +429,7 @@ export default function Shell({ staff, tab, onTab, children,
       {/* The technical line goes only to the people who can act on it. */}
       <LoadFailures showDetail={is(staff.role, MANAGEMENT)} />
       {children}
+      </div>
       </div>
       </div>
       {confirmingSignOut && (

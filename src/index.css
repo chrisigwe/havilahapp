@@ -16,6 +16,40 @@
 
 html { background: var(--color-bg); }
 body { color: var(--color-ink); font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
+
+/* THE DOCUMENT DOES NOT SCROLL. The page scrolls inside .hv-scroll
+   (15 December 2026).
+
+   This is cause 7 of the tab bar, and it is the shape the 25 November
+   note said would be left if the one before it failed: "if the bar
+   still rides the page, the transform was innocent, the fixed
+   positioning itself is the problem, and the bar has to come out of
+   the page scroll altogether."
+
+   It did still ride the page. Chris filmed the screen with a second
+   camera on 14 December — which beats the catch-22 that screen
+   recording appeared to suppress it — and 300 frames said the bar
+   parks 193pt above home when 150% of a 66pt bar is 99pt, and that it
+   travels 0.92px for every 1px of the list. By then the bar was
+   already portalled to <body>, a direct child with no ancestor that
+   could own it, and it rode the page anyway.
+
+   So there is nothing left to fix about the bar. iOS hands a fixed
+   element a viewport-constrained layer and stops maintaining it under
+   conditions the page cannot observe, leaving it in the SCROLLER's
+   coordinates. The answer is to leave it no scroller to be captured
+   by: the document is exactly the height of the screen and never
+   scrolls, so a fixed element has nothing to ride. */
+html, body {
+  height: 100%;
+  /* No rubber-band on the document itself. Each scroller contains its
+     own, so a flick at the end of a list cannot bounce the page. */
+  overscroll-behavior: none;
+}
+.hv-scroll {
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
 .tnum { font-variant-numeric: tabular-nums; }
 input, button { font: inherit; }
 
