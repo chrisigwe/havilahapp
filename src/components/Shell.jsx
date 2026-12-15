@@ -7,7 +7,7 @@ import StaffOfMonthBanner from './StaffOfMonthBanner'
 import ReservationBanner from './ReservationBanner'
 import NavIcon from './NavIcon'
 import { tabsFor, countBadgeTabFor } from '../lib/tabs'
-import { isChristmas } from '../lib/season'
+import { greetingFor, seasonFor } from '../lib/season'
 import { lagosToday } from '../lib/format'
 import ReadOnlyBanner from './ReadOnlyBanner'
 import LoadFailures from './LoadFailures'
@@ -234,7 +234,13 @@ export default function Shell({ staff, tab, onTab, children,
   // 1-26 December. The class on <html> does the colours; these two
   // marks are the only markup the season adds, and both sit beside the
   // title where no figure is read.
-  const yule = isChristmas(lagosToday())
+  // Any season, not only Christmas (15 December 2026). `yule` keeps
+  // its name where it only asks "is there a season on" — the two
+  // places it gated a decoration — and the words come from
+  // greetingFor so the bar cannot wish anyone a merry Easter.
+  const season = seasonFor(lagosToday())
+  const yule = !!season
+  const greeting = greetingFor(lagosToday())
   const pageTitle = tabs.find(([k]) => k === tab)?.[1]
     || moreItems.find(i => i.key === tab)?.label
     || (tab ? tab.charAt(0).toUpperCase() + tab.slice(1) : 'Havilah')
@@ -274,7 +280,7 @@ export default function Shell({ staff, tab, onTab, children,
             )}
           </div>
           <div className="text-dim text-sm mt-1 truncate">
-            {staff.full_name}{yule ? ' · Merry Christmas' : ''}
+            {staff.full_name}{greeting ? ` · ${greeting}` : ''}
           </div>
           {branches.length > 1 && (
             <select value={viewBranch || ''} onChange={e => onBranch(e.target.value)}
@@ -398,7 +404,7 @@ export default function Shell({ staff, tab, onTab, children,
             )}
           </div>
           <p className="text-dim text-sm truncate">
-            {staff.full_name}{yule ? ' · Merry Christmas' : ''}
+            {staff.full_name}{greeting ? ` · ${greeting}` : ''}
           </p>
         </div>
       )}

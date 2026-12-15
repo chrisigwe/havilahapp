@@ -160,7 +160,15 @@ export default function Folio({ boot, room, onClose, onChanged }) {
   useEffect(() => {
     const guestId = data?.stay?.guest_id
     if (!guestId) { setHeldElsewhere([]); return }
-    loadGuestHeldNoShows(staff.branch_id, guestId, room.stay_id)
+    // Through tracked(), so a failure says so on the load-failures
+    // banner. It was a silent catch when this shipped on 14 December
+    // and check-silent-failures caught it: an empty list and a failed
+    // lookup looked identical, and the difference is whether the
+    // deposit panel is missing because there is no deposit or because
+    // nobody could find out. The second one ends with the guest being
+    // charged twice, which is the whole fault this was built to stop.
+    tracked('Deposits held on a no-show',
+            loadGuestHeldNoShows(staff.branch_id, guestId, room.stay_id))
       .then(setHeldElsewhere).catch(() => setHeldElsewhere([]))
   }, [staff.branch_id, data?.stay?.guest_id, room.stay_id, data?.folio?.total_paid])
   useEffect(() => {

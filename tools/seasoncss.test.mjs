@@ -1,4 +1,10 @@
-// The Christmas theme may change colours. It may not change layout.
+// A SEASONAL THEME MAY CHANGE COLOURS. IT MAY NOT CHANGE LAYOUT.
+//
+// Written for Christmas; generalised on 15 December 2026 when Easter
+// was added. The class list comes from src/lib/season.js, so a season
+// added there without a guard here fails this file rather than
+// slipping past it — the whole value of this test is that it covers
+// the theme nobody has written yet.
 //
 // Chris, 2 December 2026: "Staff of the month banner is detached from
 // the header."
@@ -26,8 +32,18 @@ const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')
 // What a theme is allowed to say about an element that already exists.
 const ALLOWED = /^(--|background$|background-color$|background-image$|color$|border(-(top|right|bottom|left))?-color$|outline-color$|box-shadow$|fill$|stroke$)/
 
-const rules = [...css.matchAll(/(^|\})\s*([^{}]*\.xmas[^{}]*)\{([^}]*)\}/gm)]
-if (!rules.length) { console.log('seasoncss: no .xmas rules found — did index.css change?'); process.exit(1) }
+const season = readFileSync(new URL('../src/lib/season.js', import.meta.url), 'utf8')
+const listed = (season.match(/export const SEASON_CLASSES\s*=\s*\[([^\]]*)\]/) || [, ''])[1]
+const CLASSES = [...listed.matchAll(/'([^']+)'/g)].map(m => m[1])
+if (!CLASSES.length) { console.log('seasoncss: SEASON_CLASSES not found in season.js'); process.exit(1) }
+console.log(`guarding: ${CLASSES.map(c => '.' + c).join(' ')}`)
+
+let rules = []
+for (const cls of CLASSES) {
+  const found = [...css.matchAll(new RegExp(`(^|\\})\\s*([^{}]*\\.${cls}[^{}]*)\\{([^}]*)\\}`, 'gm'))]
+  if (!found.length) { console.log(`  FAIL .${cls} is a season in season.js with no rules in index.css`); process.exit(1) }
+  rules = rules.concat(found)
+}
 
 let fail = 0
 for (const [, , selRaw, body] of rules) {
