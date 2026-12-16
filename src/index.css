@@ -239,6 +239,31 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover { opacity:
   transform: translateY(150%);
 }
 
+/* A FULL-SCREEN SHEET OWNS THE SCREEN (16 December 2026).
+
+   Chris, filming the Catalog item editor: "Save button is under the
+   bottom nav". The capsule sat on top of Save changes -- its
+   translucent back showing the amber through it -- so a tap meant for
+   Save landed on Credit, and the edit was lost on the way out.
+
+   By the numbers this cannot happen: every sheet in the app is z-50 or
+   higher and the bar is z-40. A reproduction built from the real built
+   CSS confirms it -- in Chromium the sheet covers the bar and
+   elementFromPoint over the button returns the button. On the phone it
+   is the other way round, and nothing readable from here says why.
+
+   So the overlap is removed rather than the z-order argued with. While
+   a full-screen sheet is mounted the bar is not there at all, which is
+   what every other browser was already showing, and it closes the
+   worse half of the bug: a bar floating over an open editor offers
+   four ways to leave it without saving.
+
+   .fixed.inset-0 is the signature all 56 of those sheets already
+   carry, every one conditionally rendered, so no screen has to
+   remember to ask for this and none can forget. tools/sheetnav.test.mjs
+   keeps both halves honest. */
+body:has(.fixed.inset-0) .hv-tabbar { display: none; }
+
 /* Press feedback was removed at the user's request; these transitions
    now only serve the capsule fading in and the selected icon's settle. */
 .nav-tab > span, .nav-ico {
