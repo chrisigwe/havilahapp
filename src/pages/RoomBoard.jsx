@@ -644,10 +644,40 @@ export default function RoomBoard({ boot }) {
                           {shortDate(g.day)} — {g.rows.length} room{g.rows.length === 1 ? '' : 's'}
                         </p>
                         {g.rows.map(r => (
-                          <p key={r.stayId} className="text-sm mt-0.5">
-                            <b className="tnum">Room {r.roomNumber}</b> — {r.guest}
-                            <span className="text-dim tnum"> · {nights(r)} night{nights(r) === 1 ? '' : 's'}</span>
-                          </p>
+                          <div key={r.stayId} className="mt-0.5 flex items-center gap-2">
+                            <p className="text-sm min-w-0 flex-1">
+                              <b className="tnum">Room {r.roomNumber}</b> — {r.guest}
+                              <span className="text-dim tnum"> · {nights(r)} night{nights(r) === 1 ? '' : 's'}</span>
+                            </p>
+                            {/* Re-rooming a booking existed before this, but the
+                                only way in was the blocked-arrivals list — a
+                                guest standing at the desk whose room is still
+                                occupied. A booking a week out had no path at
+                                all, so three guests swapping rooms before
+                                Christmas had to be done in SQL (17 December
+                                2026).
+
+                                The list rows are camelCase and the sheet reads
+                                snake_case, so the shape is translated here
+                                rather than teaching the sheet two shapes. */}
+                            {canBook && (
+                              <button type="button"
+                                onClick={() => setMoving({
+                                  booking: {
+                                    stay_id: r.stayId,
+                                    room_number: r.roomNumber,
+                                    guest_name: r.guest,
+                                    check_in_date: r.checkIn,
+                                    scheduled_out: r.scheduledOut,
+                                  },
+                                  sitting: null,
+                                })}
+                                className="shrink-0 h-10 px-3 rounded-xl border border-amber
+                                           text-amber font-semibold text-xs">
+                                Move
+                              </button>
+                            )}
+                          </div>
                         ))}
                       </div>
                     ))}
@@ -713,19 +743,26 @@ export default function RoomBoard({ boot }) {
           <h2 className="mt-3 text-2xl font-bold break-words">
             Move {moving.booking.guest_name}
           </h2>
+          {/* sitting is null when the move was started from the
+              booked-ahead list: nobody is in the room yet, and saying
+              otherwise would be wrong. */}
           <p className="text-dim mt-2">
             Booked into Room {moving.booking.room_number} from{' '}
             {shortDate(moving.booking.check_in_date)} to{' '}
-            {shortDate(moving.booking.scheduled_out)}, where{' '}
-            {moving.sitting.guest_name} is still checked in. These rooms are free
-            for all of those nights.
+            {shortDate(moving.booking.scheduled_out)}
+            {moving.sitting
+              ? <>, where {moving.sitting.guest_name} is still checked in.</>
+              : '.'}
+            {' '}These rooms are free for all of those nights.
           </p>
 
           {freeRooms === null && <p className="text-dim py-8 text-center">Loading…</p>}
           {freeRooms && !freeRooms.length && (
             <p className="text-dim py-8 text-center">
               No room is free for the whole of that stay. Shorten the booking, or
-              check {moving.sitting.guest_name} out of Room {moving.booking.room_number}.
+              {moving.sitting
+                ? <> check {moving.sitting.guest_name} out of Room {moving.booking.room_number}.</>
+                : <> move whoever holds the room you want first.</>}
             </p>
           )}
           {!!freeRooms?.length && (
