@@ -223,6 +223,35 @@ export async function checkRepeatSale({ branchId, customerId, lines }) {
 // missing RPC with PGRST202, Postgres itself with SQLSTATE 42883. Kept
 // deliberately narrow: any other error from record_sale_line is a real
 // one and must not be swallowed.
+// The eight names the customer box offers before anybody types. It used
+// to show the branch's first eight customers alphabetically, which told
+// a barman nothing: the people he serves on credit are not the people
+// whose names begin with A.
+//
+// Chris, 17 December 2026: "suggest 4 recent customers and 4 staff".
+// The ranking is in credit_picker_suggestions() -- this counter's
+// regulars first, by when they last took credit, with staff found
+// through their payroll link rather than a "(staff)" suffix.
+//
+// Returns null, not an empty list, when the function is not installed
+// yet. Null means "no suggestions available, show what you used to";
+// an empty list would mean "this counter has nobody", which is a
+// different thing and a real answer.
+export async function loadPickerSuggestions(branchId, locationId) {
+  if (!branchId) return null
+  const { data, error } = await supabase.rpc('credit_picker_suggestions', {
+    p_branch: branchId, p_location: locationId || null,
+  })
+  if (error) {
+    // Deployed ahead of the migration. Falling back quietly is right
+    // here: nothing is wrong that the next SQL run will not fix, and a
+    // reported failure would outlive the cause.
+    if (isMissingFunction(error)) return null
+    throw error
+  }
+  return { recent: data?.recent || [], staff: data?.staff || [] }
+}
+
 function isMissingFunction(error) {
   return error?.code === 'PGRST202' || error?.code === '42883'
     || /could not find the function|does not exist/i.test(error?.message || '')

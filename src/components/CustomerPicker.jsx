@@ -3,7 +3,7 @@ import { naira } from '../lib/format'
 
 import { normalizeCustomerName as nameKey } from '../lib/customerName'
 import { nameScore, probablySame } from '../lib/namematch'
-import { findSimilarCustomers } from '../lib/data'
+import { findSimilarCustomers, loadPickerSuggestions } from '../lib/data'
 import { tracked } from '../lib/loadfail'
 
 // "GM" and "General manager" are the same person, but no spelling test
@@ -19,6 +19,33 @@ function sameByInitials(a, b) {
   return (!!ia && ia === b.replace(/ /g, '')) || (!!ib && ib === a.replace(/ /g, ''))
 }
 
+// One name in the list. Shared by the typed results and the suggestions
+// offered before typing, so the balance and the cut-off warning say the
+// same thing in both -- those are decision points, not decoration, and
+// the suggestion list is the one most people will now be looking at.
+function CustomerRow({ c, onPick }) {
+  return (
+    <li>
+      <button onClick={() => onPick(c.id)} className="w-full text-left px-4 py-3">
+        <span className="font-semibold">{c.name}</span>
+        {c.balance > 0 && (
+          <span className="text-clay text-sm tnum ml-2">owes {naira(c.balance)}</span>
+        )}
+        {/* Cut off by the GM. Said here as well as in the briefing,
+            because this is the list somebody is actually looking at
+            while they key — and it does NOT stop the pick. The drink
+            was poured last night; a locked button would only push them
+            to record it as cash nobody took. */}
+        {c.no_more_credit && (
+          <span className="block text-clay text-sm font-semibold mt-0.5">
+            No credit — cash or POS only
+          </span>
+        )}
+      </button>
+    </li>
+  )
+}
+
 // guests / onPickGuest: the people checked in right now. Optional --
 // the refused-charges screen passes neither and behaves as before.
 //
@@ -30,7 +57,8 @@ function sameByInitials(a, b) {
 // is a list of customer accounts, so that is what they pick or create.
 // The guest now arrives where their eyes already are.
 export default function CustomerPicker({ customers, value, onPick, onCreate, branchId,
-                                         canOverride = false, guests = [], onPickGuest }) {
+                                         locationId, canOverride = false,
+                                         guests = [], onPickGuest }) {
   const [q, setQ] = useState('')
   const [servedBy, setServedBy] = useState('')
 
@@ -42,6 +70,20 @@ export default function CustomerPicker({ customers, value, onPick, onCreate, bra
   // person BEFORE they create anything.
   const [similar, setSimilar] = useState([])
   const timer = useRef(null)
+
+  // Who to offer before a single letter is typed. null while it is
+  // loading, or where the database has not got the function yet, and
+  // the old alphabetical eight stand in -- never an empty panel.
+  const [suggest, setSuggest] = useState(null)
+  useEffect(() => {
+    if (!branchId) { setSuggest(null); return }
+    let live = true
+    tracked('Recent customers for the picker',
+            loadPickerSuggestions(branchId, locationId))
+      .then(r => { if (live) setSuggest(r) })
+      .catch(() => { if (live) setSuggest(null) })
+    return () => { live = false }
+  }, [branchId, locationId])
   useEffect(() => {
     if (!branchId || q.trim().length < 2) { setSimilar([]); return }
     clearTimeout(timer.current)
@@ -86,6 +128,27 @@ export default function CustomerPicker({ customers, value, onPick, onCreate, bra
       .sort((a, b) => b.score - a.score || a.c.name.localeCompare(b.c.name))
       .slice(0, 8).map(x => x.c)
   }, [customers, q, key])
+
+  // Before anybody types: this counter's recent credit customers, then
+  // staff. The function returns ids; the rows come from the customers
+  // already loaded here, so each one keeps its balance and its cut-off
+  // warning. An id with no customer behind it is dropped rather than
+  // drawn as a bare name.
+  const groups = useMemo(() => {
+    if (key || !suggest) return null
+    const pick = ids => (ids || [])
+      .map(r => customers.find(c => c.id === r.id))
+      .filter(Boolean)
+    const out = []
+    const recent = pick(suggest.recent)
+    const staff = pick(suggest.staff)
+    // "Recent", not "Recent here": when a counter is quiet the function
+    // fills the four from the rest of the branch, so "here" would be
+    // untrue for some of the names in the very list it labels.
+    if (recent.length) out.push({ label: 'Recent', rows: recent })
+    if (staff.length) out.push({ label: 'Staff', rows: staff })
+    return out.length ? out : null
+  }, [key, suggest, customers])
 
   const exact = customers.find(c => nameKey(c.name) === key)
   // Names that are probably the SAME person: initials match, or the
@@ -146,7 +209,40 @@ export default function CustomerPicker({ customers, value, onPick, onCreate, bra
         </ul>
       )}
 
-      {!!matches.length && (
+      {/* Before a letter is typed: this counter's recent credit
+          customers and the staff accounts, four each. What stood here
+          was customers.slice(0, 8) -- the branch's first eight names
+          alphabetically, which is not a suggestion, it is an accident
+          of sorting (Chris, 17 December 2026: "suggest 4 recent
+          customers and 4 staff").
+
+          Same panel and the same max-h-56 as the typed list and the
+          in-house guest list above it, so nothing on the screen moves
+          and Save sale stays where the thumb expects it. */}
+      {!!groups && (
+        <div className="mt-2 rounded-xl border border-line bg-surface
+                        max-h-56 overflow-y-auto">
+          {groups.map(g => (
+            <div key={g.label}>
+              {/* Sticky, and counted. Eight rows cannot fit a phone
+                  above the Save button, so Staff starts below the fold
+                  -- and a group nobody can see is a group nobody uses.
+                  The heading stays on screen as the list moves, so it
+                  always says which four are being looked at, and the
+                  count says there are more down there. */}
+              <p className="sticky top-0 z-10 bg-surface px-4 pt-2.5 pb-1
+                            text-dim text-xs font-semibold uppercase tracking-wide">
+                {g.label} <span className="text-dim/70">({g.rows.length})</span>
+              </p>
+              <ul className="divide-y divide-line/60 border-t border-line/60">
+                {g.rows.map(c => <CustomerRow key={c.id} c={c} onPick={onPick} />)}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {!groups && !!matches.length && (
         // Four, then scroll — the same max-h-56 the in-house guest list
         // above it uses, so the two panels are the same height (Chris,
         // 24 November 2026). Eight matches used to render in full and
@@ -154,27 +250,7 @@ export default function CustomerPicker({ customers, value, onPick, onCreate, bra
         // button somebody is reaching for at this point.
         <ul className="mt-2 rounded-xl border border-line bg-surface divide-y divide-line/60
                        max-h-56 overflow-y-auto">
-          {matches.map(c => (
-            <li key={c.id}>
-              <button onClick={() => onPick(c.id)} className="w-full text-left px-4 py-3">
-                <span className="font-semibold">{c.name}</span>
-                {c.balance > 0 && (
-                  <span className="text-clay text-sm tnum ml-2">owes {naira(c.balance)}</span>
-                )}
-                {/* Cut off by the GM. Said here as well as in the
-                    briefing, because this is the list somebody is
-                    actually looking at while they key — and it does NOT
-                    stop the pick. The drink was poured last night; a
-                    locked button would only push them to record it as
-                    cash nobody took. */}
-                {c.no_more_credit && (
-                  <span className="block text-clay text-sm font-semibold mt-0.5">
-                    No credit — cash or POS only
-                  </span>
-                )}
-              </button>
-            </li>
-          ))}
+          {matches.map(c => <CustomerRow key={c.id} c={c} onPick={onPick} />)}
         </ul>
       )}
 

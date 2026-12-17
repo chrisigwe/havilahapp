@@ -2213,7 +2213,7 @@ export default function SalesEntry({ boot }) {
               )
             })()}
 
-              <CustomerPicker branchId={staff.branch_id} canOverride={isGmOrAdmin} customers={customers} value={paying.customerId}
+              <CustomerPicker branchId={staff.branch_id} locationId={locationId} canOverride={isGmOrAdmin} customers={customers} value={paying.customerId}
                 guests={creditAmount(paying) > 0 ? inHouse : []}
                 onPickGuest={st => { setRoomGuard(null); setGuestChoice(st) }}
                 onPick={id => setPaying(p => ({ ...p, customerId: id }))}
