@@ -36,7 +36,7 @@ import ErrorBoundary from './components/ErrorBoundary'
 import InstallHint from './components/InstallHint'
 import { OVERSIGHT, is } from './lib/roles'
 import { signOutCleanly } from './lib/push'
-import { landingTabFor } from './lib/tabs'
+import { landingTabFor, tabsFor } from './lib/tabs'
 import { logActivity, PAGE_NAMES } from './lib/activity'
 import Activity from './pages/Activity'
 import Supplies from './pages/Supplies'
@@ -169,8 +169,13 @@ export default function App() {
   useEffect(() => {
     const only = boot?.staff?.only_pages
     if (!only || !only.length) return
-    if (!only.includes(tab)) setTab(only[0])
-  }, [boot?.staff?.only_pages, tab])
+    // Checked against the BAR, not the pinned list. A pinned list longer
+    // than the bar overflows into More — and 'more' is not a page anyone
+    // pins, so testing the list alone bounced them straight back off it
+    // and made the overflowed pages unreachable.
+    const bar = tabsFor(boot.staff.role, { onlyPages: only }).map(([k]) => k)
+    if (!only.includes(tab) && !bar.includes(tab)) setTab(bar[0])
+  }, [boot?.staff?.only_pages, boot?.staff?.role, tab])
 
   // Page visits for the GM's Staff activity screen. One entry per page opened;
   // staying on a page is not re-logged, but coming back to the app after a
