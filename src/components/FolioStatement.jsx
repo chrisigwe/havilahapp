@@ -17,7 +17,8 @@ const niceDay = (d) => {
     : t.toLocaleDateString('en-NG', { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
-export default function FolioStatement({ room, folio, orderLines, freeLines, payments, moves = [], branchName, departmentCredit, billedToYou, checkedInAt, allLocations, onClose }) {
+export default function FolioStatement({ room, folio, orderLines, freeLines, payments, moves = [], branchName, departmentCredit, billedToYou, checkedInAt, allLocations, onClose,
+                                       business = 'Havilah Suite Ltd' }) {
   // Which department a line came from, by name. It used to be read off
   // category alone, so every bar printed as "Bar" — a guest querying a
   // drink could not tell MainBar from OpenBar. The line's own department
@@ -50,7 +51,7 @@ export default function FolioStatement({ room, folio, orderLines, freeLines, pay
 
   // The PDF is drawn from these same figures rather than from the screen,
   // so it comes out identical on a phone, where the browser cannot print.
-  const savePdfFile = () => savePdf(guestStatementPdf({
+  const savePdfFile = () => savePdf(guestStatementPdf({ business,
     branchName,
     ref: String(room.stay_id || '').replace(/-/g, '').slice(0, 8).toUpperCase(),
     guestName: room.guest_name || 'Guest',
@@ -98,7 +99,7 @@ export default function FolioStatement({ room, folio, orderLines, freeLines, pay
 
         <div id="folio-statement-area" className="invoice-print px-5 pb-6">
           <div className="invoice-head">
-            <h1 className="text-2xl font-bold">Havilah Suite Ltd</h1>
+            <h1 className="text-2xl font-bold">{business}</h1>
             <div className="flex items-baseline justify-between">
               <p className="text-dim">{branchName} · Guest Statement</p>
               {/* Derived from the stay id rather than a counter: it is

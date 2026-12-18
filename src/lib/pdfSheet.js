@@ -277,7 +277,7 @@ export async function guestStatementPdf(d) {
   await loadPdfEngine()
   const s = new Sheet(`Guest statement — ${d.guestName || 'Guest'}`)
   s.head({
-    business: 'Havilah Suite Ltd',
+    business: d.business || 'Havilah Suite Ltd',
     subtitle: `${d.branchName || ''} · Guest Statement`,
     ref: d.ref ? `No. ${d.ref}` : '',
   })
@@ -339,7 +339,7 @@ export async function guestStatementPdf(d) {
 export async function accountStatementPdf(d) {
   await loadPdfEngine()
   const s = new Sheet(`Statement — ${d.customerName || 'Account'}`)
-  s.head({ business: 'Havilah Suite Ltd', subtitle: `${d.branchName || ''}${d.where ? ` · ${d.where}` : ''} · Statement of Account` })
+  s.head({ business: d.business || 'Havilah Suite Ltd', subtitle: `${d.branchName || ''}${d.where ? ` · ${d.where}` : ''} · Statement of Account` })
   s.meta([['Account', d.customerName || 'Account', true]], [['Date', stamp()]])
 
   // Served by / Taken by, as columns of their own (Chris, 25 October
@@ -394,8 +394,8 @@ export async function accountStatementPdf(d) {
 // ---------- a sales receipt ----------
 export async function receiptPdf(d) {
   await loadPdfEngine()
-  const s = new Sheet('Receipt — Havilah Suite')
-  s.head({ business: 'Havilah Suite Ltd', subtitle: `${d.branchName || ''}${d.where ? ` · ${d.where}` : ''} · Receipt` })
+  const s = new Sheet(`Receipt — ${d.business || 'Havilah Suite'}`)
+  s.head({ business: d.business || 'Havilah Suite Ltd', subtitle: `${d.branchName || ''}${d.where ? ` · ${d.where}` : ''} · Receipt` })
   s.meta([[d.customerName ? 'Customer' : '', d.customerName || '']].filter(r => r[1]),
     [['Served', [d.served, d.when].filter(Boolean).join(' · ')]])
   s.table(
@@ -418,7 +418,7 @@ export async function sponsorStatementPdf(d) {
   await loadPdfEngine()
   const owing = Number(d.balance || 0) < -0.009
   const s = new Sheet(`Statement — ${d.accountName || 'Account'}`)
-  s.head({ business: 'Havilah Suite Ltd',
+  s.head({ business: d.business || 'Havilah Suite Ltd',
            subtitle: `${d.branchName || ''} · Statement of Account` })
   s.meta([['Account', d.accountName || 'Account', true],
           ['Covers', d.covers || 'Accommodation, meals and over-stay']],

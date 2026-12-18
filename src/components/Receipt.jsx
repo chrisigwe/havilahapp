@@ -1,7 +1,8 @@
 import { naira, tierLabel, methodLabel } from '../lib/format'
 import { receiptPdf, savePdf } from '../lib/pdfSheet'
 
-export default function Receipt({ lines, branchName, locById, onClose, onPrint }) {
+export default function Receipt({ lines, branchName, locById, onClose, onPrint,
+                                 business = 'Havilah Suite Ltd' }) {
   if (!lines?.length) return null
 
   // Use the stored amount rather than recomputing qty x unit_price.
@@ -30,7 +31,7 @@ export default function Receipt({ lines, branchName, locById, onClose, onPrint }
 
         <div id="receipt-area" className="invoice-print px-5 pb-6">
           <div className="invoice-head">
-            <h1 className="text-2xl font-bold">Havilah Suite Ltd</h1>
+            <h1 className="text-2xl font-bold">{business}</h1>
             <p className="text-dim">{branchName} · Sales Receipt</p>
           </div>
 
@@ -138,7 +139,7 @@ export default function Receipt({ lines, branchName, locById, onClose, onPrint }
         <button onClick={onClose} className="flex-1 h-14 rounded-2xl border border-line font-bold">
           Close
         </button>
-        <button onClick={onPrint || (() => savePdf(receiptPdf({
+        <button onClick={onPrint || (() => savePdf(receiptPdf({ business,
           branchName,
           where: locById?.[lines[0]?.location_id]?.name,
           customerName: customer?.name,
@@ -147,7 +148,7 @@ export default function Receipt({ lines, branchName, locById, onClose, onPrint }
           lines: lines.map(l => ({ description: l.description || '—', qty: l.qty, amount: Number(l.amount ?? (l.qty * l.unit_price)) })),
           total,
           payments: Object.entries(payments).map(([m, a]) => ({ method: methodLabel[m] || m.toUpperCase(), amount: a })),
-        }), 'Receipt Havilah Suite'))}
+        }), `Receipt ${business}`))}
           className="flex-1 h-14 rounded-2xl bg-amber text-bg font-bold">Print / PDF</button>
       </div>
     </div>

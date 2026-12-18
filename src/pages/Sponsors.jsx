@@ -128,7 +128,7 @@ export default function Sponsors({ boot }) {
     if (!picked) return
     setBusy(true)
     try {
-      await savePdf(sponsorStatementPdf({
+      await savePdf(sponsorStatementPdf({ business: boot.businessName,
         accountName: picked.name,
         branchName: boot.branchName || '',
         branchId: branchId,

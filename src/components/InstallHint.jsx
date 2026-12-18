@@ -21,7 +21,7 @@ function recentlyDismissed() {
   } catch { return false }
 }
 
-export default function InstallHint() {
+export default function InstallHint({ appName = 'Havilah' }) {
   const [deferred, setDeferred] = useState(null)   // android prompt event
   const [show, setShow] = useState(false)
   const [iosHint, setIosHint] = useState(false)
@@ -81,7 +81,7 @@ export default function InstallHint() {
     <div className="fixed bottom-24 inset-x-4 z-40 rounded-2xl border border-amber bg-surface p-4 shadow-lg">
       {androidHint ? (
         <>
-          <div className="font-semibold">Add Havilah to your home screen</div>
+          <div className="font-semibold">Add {appName} to your home screen</div>
           {androidHint === 'chrome' ? (
             <div className="text-dim text-sm mt-1">
               Tap the <span className="text-ink">⋮ menu</span> at the top right of Chrome, then
@@ -102,7 +102,7 @@ export default function InstallHint() {
         </>
       ) : iosHint ? (
         <>
-          <div className="font-semibold">Add Havilah to your Home Screen</div>
+          <div className="font-semibold">Add {appName} to your Home Screen</div>
           <div className="text-dim text-sm mt-1">
             Tap the Share button below, then choose <span className="text-ink">“Add to Home Screen.”</span>
             {' '}Opens like an app, no browser bar.
@@ -112,7 +112,7 @@ export default function InstallHint() {
       ) : (
         <div className="flex items-center gap-3">
           <div className="flex-1">
-            <div className="font-semibold">Install Havilah</div>
+            <div className="font-semibold">Install {appName}</div>
             <div className="text-dim text-sm">Add it to your home screen like an app.</div>
           </div>
           <button onClick={dismiss} className="text-dim text-sm px-2">Later</button>
