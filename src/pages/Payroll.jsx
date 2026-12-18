@@ -182,7 +182,7 @@ export default function Payroll({ boot }) {
   const sheet = period ? (
     <div className="invoice-print">
       <div className="invoice-head">
-        <h1 className="text-2xl font-bold">Havilah Suite Ltd</h1>
+        <h1 className="text-2xl font-bold">{boot.businessName}</h1>
         <div className="flex items-baseline justify-between">
           <p className="text-dim">{boot.branchName} · Payroll · {MONTHS[month - 1]} {year}</p>
           <p className="text-dim text-sm">

@@ -35,6 +35,7 @@ const MORE = ['mypay', 'tillchecks', 'dailysales', 'roomboard', 'credit', 'recov
 
 export default function Shell({ staff, tab, onTab, children,
                                 branches = [], viewBranch, onBranch, pendingCount = 0,
+                                appName = 'Havilah',
                                 alertEligible = false, recordsSales = false }) {
   // A new screen asks its own questions. Clearing here stops a failure
   // from one tab being read as a fault on the next — the loads that
@@ -246,7 +247,7 @@ export default function Shell({ staff, tab, onTab, children,
   const greeting = greetingFor(lagosToday())
   const pageTitle = tabs.find(([k]) => k === tab)?.[1]
     || moreItems.find(i => i.key === tab)?.label
-    || (tab ? tab.charAt(0).toUpperCase() + tab.slice(1) : 'Havilah')
+    || (tab ? tab.charAt(0).toUpperCase() + tab.slice(1) : appName)
 
   // One-shot bounce when a tab becomes the selected one. Driven by a key
   // that changes on selection, so the animation restarts every time —
@@ -269,7 +270,7 @@ export default function Shell({ staff, tab, onTab, children,
         <div className="px-5 pt-6 pb-4">
           <div className="flex items-center gap-2">
             <Logo className="w-6 h-6 shrink-0" />
-            <span className="font-bold text-xl">Havilah</span>
+            <span className="font-bold text-xl">{appName}</span>
             {/* The same star the phone shows beside the page title. On a
                 desktop screen the page title has no bar of its own, so it
                 sits beside the wordmark instead — the one place on this
@@ -362,7 +363,7 @@ export default function Shell({ staff, tab, onTab, children,
                 always fully faded, so they never read as two titles. */}
             <span className="relative min-w-0 flex-1 h-6 overflow-hidden">
               <span className="hv-bar-brand absolute inset-0 font-bold text-lg truncate">
-                Havilah
+                {appName}
               </span>
               <span className="hv-nav-title absolute inset-0 font-bold text-lg truncate">
                 {pageTitle}

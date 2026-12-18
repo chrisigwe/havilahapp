@@ -416,7 +416,7 @@ export default function App() {
   return (
     <ErrorBoundary>
     <ToastHost>
-    <Shell staff={boot.staff} tab={tab} onTab={setTab}
+    <Shell staff={boot.staff} tab={tab} onTab={setTab} appName={boot.appName}
       branches={boot.seesAllBranches ? branches : []}
       viewBranch={boot.viewBranchId} onBranch={setViewBranch}
       pendingCount={pendingCount}
@@ -460,7 +460,7 @@ export default function App() {
         : tab === 'supplies' ? <Supplies boot={boot} />
         : <Stock boot={boot} />}
     </Shell>
-    <InstallHint />
+    <InstallHint appName={boot?.appName} />
     </ToastHost>
     </ErrorBoundary>
   )

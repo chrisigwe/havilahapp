@@ -47,7 +47,7 @@ export async function loadBranchData(staff, viewBranchId) {
     supabase.from('stock_items').select('*').eq('branch_id', b).eq('is_active', true).order('name'),
     supabase.from('staff_locations').select('location_id').eq('staff_id', staff.id),
     supabase.from('branches')
-      .select('name, slug, room_charge_approval_limit, restaurant_price_from_stock')
+      .select('name, slug, business_name, room_charge_approval_limit, restaurant_price_from_stock')
       .eq('id', b).maybeSingle(),
   ])
   for (const r of [locs, tiers, methods, items]) if (r.error) throw r.error
@@ -104,6 +104,19 @@ export async function loadBranchData(staff, viewBranchId) {
              default_location_id: validDefault },
     seesAllBranches,
     branchName: branchRow?.data?.name || '',
+    // WHOSE BUSINESS THIS IS, per branch (branches.business_name).
+    //
+    // Chris, 18 December 2026, for the demo branch: "can we call it
+    // HyTek App and the statements/invoice changed to HyTek App,
+    // everything." Null for Awka and Nnewi, which keeps the names that
+    // were hard-coded in ten places until now — so nothing on a real
+    // statement, receipt or payslip moves.
+    //
+    // Two forms because the app used two: "Havilah Suite Ltd" heads a
+    // statement, "Havilah" is the app's own name on the bar and the
+    // install prompt. A branch that sets one name uses it for both.
+    businessName: branchRow?.data?.business_name || 'Havilah Suite Ltd',
+    appName: branchRow?.data?.business_name || 'Havilah',
     // null = room-charge approvals are off for this branch (migration
     // 270). Drives whether the approval screens mount at all, so they
     // are not polling every 15s for something that cannot happen — and
