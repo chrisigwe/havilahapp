@@ -52,7 +52,7 @@ const PINNED_LABELS = {
   mypay: 'My pay', myweek: 'My week', dailysales: 'Daily sales',
   roomboard: 'Rooms', credit: 'Credit', recovery: 'Recovered',
   sales: 'Sales', store: 'Store', stock: 'Stock', supplies: 'Supplies',
-  count: 'Stock count', catalog: 'Catalog', tillchecks: 'Till checks',
+  count: 'Counts',   // what the storekeeper and auditor bars call it catalog: 'Catalog', tillchecks: 'Till checks',
   variance: 'Variances', review: 'Needs a look', fix: 'Corrections',
   staffaccounts: 'Staff accounts', sponsors: 'Sponsors',
   staysettings: 'Stay settings', more: 'More',
@@ -68,6 +68,21 @@ export function pinnedTabs(onlyPages) {
 export function tabsFor(role, { recordsSales = false, canRecordSales = false,
                                 onlyPages = null } = {}) {
   const pinned = pinnedTabs(onlyPages)
+  // Five fits a phone bar — the GM's is five. Beyond that the first
+  // four keep the bar and the rest go under More, which is what every
+  // unpinned role already does. Without this the Store demo, left with
+  // eight pages after Chris took five off it, would have had eight tabs
+  // across a 390px screen.
+  // THREE and More, so a pinned bar is four wide — the width front desk
+  // and bar already use. It was four and More, which made the Store
+  // manager demo five across while the other demo logins were four, and
+  // Chris asked for it to match: "Store Manager demo account should
+  // have its menu squeezed let it like others."
+  //
+  // Which three is the order of the pinned list, so it is set per login
+  // in the database and needs no code: Store, Stock, Counts on the bar,
+  // Daily sales and the rest under More.
+  if (pinned.length > 4) return [...pinned.slice(0, 3), ['more', 'More']]
   if (pinned.length) return pinned
 
   if (role === 'housekeeper') {
