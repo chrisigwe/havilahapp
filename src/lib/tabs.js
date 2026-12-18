@@ -1,4 +1,6 @@
-import { MANAGEMENT } from './roles'
+// .js so plain node can load this file too — tools/pinnedtabs.test.mjs
+// imports it directly. Vite is happy either way.
+import { MANAGEMENT } from './roles.js'
 
 const STOCK_ROLES = ['storekeeper', 'manager', 'gm', 'admin']
 
@@ -30,7 +32,44 @@ const STOCK_ROLES = ['storekeeper', 'manager', 'gm', 'admin']
 // and are deliberately no longer consulted here — staff.can_record_sales
 // grants nothing on its own any more. Left in place rather than ripped
 // out so the change is one decision in one file.
-export function tabsFor(role, { recordsSales = false, canRecordSales = false } = {}) {
+// A LOGIN PINNED TO A FEW PAGES, whatever its role (staff.only_pages).
+//
+// Built for the demo logins, 18 December 2026. The HR demo has to be an
+// admin because Payroll is gm/admin only -- and that handed it the whole
+// admin surface: Store, Stock, Catalog, Sponsors, Staff accounts, Needs
+// a look. Chris, watching a client walk through it: "HR should only see
+// Payroll, Attendance and Staff Activity."
+//
+// Null or empty means behave exactly as the role says, which is every
+// login that exists today. Nothing moves for anybody until a row sets
+// it.
+//
+// Pinned pages become the bar itself rather than hiding behind More: a
+// login with three pages has nothing to put under a More tab. Same
+// reasoning as the housekeeper bar above.
+const PINNED_LABELS = {
+  payroll: 'Payroll', attendance: 'Attendance', activity: 'Staff activity',
+  mypay: 'My pay', myweek: 'My week', dailysales: 'Daily sales',
+  roomboard: 'Rooms', credit: 'Credit', recovery: 'Recovered',
+  sales: 'Sales', store: 'Store', stock: 'Stock', supplies: 'Supplies',
+  count: 'Stock count', catalog: 'Catalog', tillchecks: 'Till checks',
+  variance: 'Variances', review: 'Needs a look', fix: 'Corrections',
+  staffaccounts: 'Staff accounts', sponsors: 'Sponsors',
+  staysettings: 'Stay settings', more: 'More',
+}
+
+// The pinned list, in the order it was written, keeping only keys that
+// name a real page. An unknown key is dropped rather than drawn as a
+// tab that leads nowhere.
+export function pinnedTabs(onlyPages) {
+  return (onlyPages || []).filter(k => PINNED_LABELS[k]).map(k => [k, PINNED_LABELS[k]])
+}
+
+export function tabsFor(role, { recordsSales = false, canRecordSales = false,
+                                onlyPages = null } = {}) {
+  const pinned = pinnedTabs(onlyPages)
+  if (pinned.length) return pinned
+
   if (role === 'housekeeper') {
     // Housekeepers and laundry attendants hold supplies and record what they
     // use — that is the whole job, so Supplies is first and they land on it.
@@ -112,7 +151,7 @@ export function tabsFor(role, { recordsSales = false, canRecordSales = false } =
 }
 
 // Where a role lands on sign-in: its first tab.
-export const landingTabFor = (role) => tabsFor(role)[0][0]
+export const landingTabFor = (role, opts) => tabsFor(role, opts)[0][0]
 
 // Which tab carries the "counts awaiting verification" badge: Counts if
 // it's on this role's bar, otherwise More (where Counts then lives).

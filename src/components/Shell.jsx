@@ -221,10 +221,12 @@ export default function Shell({ staff, tab, onTab, children,
   }, [tab])
   // The bar comes from tabsFor() — the single definition shared with
   // the More menu and the landing screen. See lib/tabs.js.
-  const tabs = tabsFor(staff.role, { recordsSales, canRecordSales: !!staff.can_record_sales })
+  const tabs = tabsFor(staff.role, { recordsSales, canRecordSales: !!staff.can_record_sales,
+                                     onlyPages: staff.only_pages })
   const countBadgeTab = countBadgeTabFor(staff.role, { recordsSales, canRecordSales: !!staff.can_record_sales })
   const directTabKeys = new Set(tabs.map(([k]) => k))
-  const moreItems = moreItemsFor(staff.role, recordsSales, !!staff.is_read_only, !!staff.can_record_sales)
+  const moreItems = moreItemsFor(staff.role, recordsSales, !!staff.is_read_only,
+                                 !!staff.can_record_sales, staff.only_pages)
   // The name of the screen you are on, from the same two lists the bar
   // and the More menu are built from — so a tab renamed in one place is
   // renamed in the title too.
