@@ -152,7 +152,7 @@ export default function App() {
     }
     // Every other role lands on its FIRST tab (lib/tabs.js), so the
     // landing screen can never drift from the bar's order.
-    setTab(allowed || landingTabFor(identity.role))
+    setTab(allowed || landingTabFor(identity.role, { onlyPages: identity.only_pages }))
   }, [identity])
 
   // Housekeeping / Laundry have only Supplies and My pay — no More, no
@@ -163,6 +163,15 @@ export default function App() {
     if (!['supplies', 'mypay'].includes(tab)) setTab('supplies')
   }, [boot?.staff?.role, tab])
 
+  // Same guard for a login pinned to a few pages (staff.only_pages): an
+  // old session, a restored tab or a link must not land it on a page the
+  // pinning removed. Sends it back to its first page instead.
+  useEffect(() => {
+    const only = boot?.staff?.only_pages
+    if (!only || !only.length) return
+    if (!only.includes(tab)) setTab(only[0])
+  }, [boot?.staff?.only_pages, tab])
+
   // Page visits for the GM's Staff activity screen. One entry per page opened;
   // staying on a page is not re-logged, but coming back to the app after a
   // long absence (30+ minutes in the background) logs the page again, so each
@@ -171,7 +180,8 @@ export default function App() {
   useEffect(() => {
     if (!identity?.id || !PAGE_NAMES[tab]) return
     // Right after sign-in the tab is still the placeholder; the landing effect swaps it next render.
-    if (lastPage.current.tab === null && tab === 'sales' && landingTabFor(identity.role) !== 'sales') return
+    if (lastPage.current.tab === null && tab === 'sales'
+        && landingTabFor(identity.role, { onlyPages: identity.only_pages }) !== 'sales') return
     if (lastPage.current.tab === tab && Date.now() - lastPage.current.at < 30 * 60000) return
     lastPage.current = { tab, at: Date.now() }
     logActivity('page', PAGE_NAMES[tab])

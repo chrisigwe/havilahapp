@@ -71,8 +71,15 @@ const ITEMS = [
 
 // What a role sees under More (nothing already on its bottom bar). Shared
 // with the laptop sidebar so the two can never disagree.
-export function moreItemsFor(role, recordsSales = false, readOnly = false, canRecordSales = false) {
-  const onBar = new Set(tabsFor(role, { recordsSales, canRecordSales }).map(([k]) => k))
+export function moreItemsFor(role, recordsSales = false, readOnly = false,
+                             canRecordSales = false, onlyPages = null) {
+  const onBar = new Set(tabsFor(role, { recordsSales, canRecordSales, onlyPages }).map(([k]) => k))
+  // A login pinned to a few pages (staff.only_pages) sees those and
+  // nothing else — not here either, or the menu would hand back exactly
+  // what the pinning took away.
+  if (onlyPages && onlyPages.length) {
+    return ITEMS.filter(i => onlyPages.includes(i.key) && !onBar.has(i.key))
+  }
   // "My pay" is shown to everyone who could have pay (Chris, 24 October
   // 2026) — the page says when a login is not linked yet, which beats a
   // tab that simply is not there. View-only accounts (the Demo login)
@@ -106,7 +113,8 @@ export default function More({ boot, onGo, pendingCount = 0 }) {
   // per-role exclusions, which is what let the auditor's Counts and
   // Variances show up in both places.
   const recordsSales = (boot.locations || []).some(l => l.is_sales_point && !l.is_store)
-  const allowed = moreItemsFor(boot.staff.role, recordsSales, !!boot.staff.is_read_only, !!boot.staff.can_record_sales)
+  const allowed = moreItemsFor(boot.staff.role, recordsSales, !!boot.staff.is_read_only,
+                               !!boot.staff.can_record_sales, boot.staff.only_pages)
   return (
     <div className="px-5">
       <ul className="divide-y divide-line/60">
