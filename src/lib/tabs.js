@@ -68,6 +68,12 @@ export function pinnedTabs(onlyPages) {
 export function tabsFor(role, { recordsSales = false, canRecordSales = false,
                                 onlyPages = null } = {}) {
   const pinned = pinnedTabs(onlyPages)
+  // Five fits a phone bar — the GM's is five. Beyond that the first
+  // four keep the bar and the rest go under More, which is what every
+  // unpinned role already does. Without this the Store demo, left with
+  // eight pages after Chris took five off it, would have had eight tabs
+  // across a 390px screen.
+  if (pinned.length > 5) return [...pinned.slice(0, 4), ['more', 'More']]
   if (pinned.length) return pinned
 
   if (role === 'housekeeper') {

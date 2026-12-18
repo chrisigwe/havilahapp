@@ -30,6 +30,17 @@ eq('order is the order written', pinnedTabs(['credit', 'payroll']).map(([k]) => 
 eq('a key naming no page is dropped, not drawn',
    pinnedTabs(['payroll', 'nonsense']).map(([k]) => k), ['payroll'])
 
+// Overflow: a long pinned list keeps a phone bar usable.
+const STORE = ['store','stock','count','dailysales','supplies','myweek','mypay','fix']
+eq('a long list keeps four and adds More',
+   tabsFor('storekeeper', { onlyPages: STORE }).map(([k]) => k),
+   ['store', 'stock', 'count', 'dailysales', 'more'])
+eq('exactly five still all fit',
+   tabsFor('storekeeper', { onlyPages: STORE.slice(0, 5) }).map(([k]) => k),
+   STORE.slice(0, 5))
+eq('and it still lands on the first one',
+   landingTabFor('storekeeper', { onlyPages: STORE }), 'store')
+
 // The half that protects everybody else: without only_pages, nothing
 // about any role changes.
 const unpinned = r => JSON.stringify(tabsFor(r))
