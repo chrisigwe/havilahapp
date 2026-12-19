@@ -2551,7 +2551,7 @@ export default function Folio({ boot, room, onClose, onChanged }) {
 
       {printing && (
         <FolioStatement room={room} folio={folio} orderLines={billableLines} moves={moves}
-          business={boot.businessName}
+          business={boot.businessName} theme={boot.statementTemplate}
           freeLines={freeLines} payments={payments} checkedInAt={showTimes ? stay?.checked_in_at : null}
           departmentCredit={departmentCredit} billedToYou={billedToYou}
           allLocations={allLocations || locations}

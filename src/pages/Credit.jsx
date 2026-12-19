@@ -2771,6 +2771,7 @@ export default function Credit({ boot }) {
             <div className="p-5 border-t border-line flex gap-3">
             <button disabled={!open.ledger}
               onClick={() => savePdf(accountStatementPdf({ business: boot.businessName,
+                theme: boot.statementTemplate,
               branchName: boot.branchName,
               branchId: staff.branch_id,
               where: shownStmt.groups.length > 1 ? 'All departments' : shownStmt.groups[0]?.name,
@@ -3457,7 +3458,7 @@ export default function Credit({ boot }) {
       )}
 
       {guestStatement && (
-        <FolioStatement business={boot.businessName}
+        <FolioStatement business={boot.businessName} theme={boot.statementTemplate}
           room={guestStatement.room} folio={guestStatement.folio}
           moves={guestStatement.moves}
           orderLines={guestStatement.orderLines} payments={guestStatement.payments}

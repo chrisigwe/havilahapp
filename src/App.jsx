@@ -158,6 +158,20 @@ export default function App() {
   // Housekeeping / Laundry have only Supplies and My pay — no More, no
   // Stock. If an old session was left on a page they no longer have, send
   // them back to Supplies rather than showing an empty screen.
+  // A branch may run its own palette (branches.statement_template).
+  // The attribute is REMOVED when there is none, never set to a word
+  // meaning none: html[data-template="hytek"] is the only selector in
+  // the stylesheet, so a real branch matches nothing and renders from
+  // the @theme values. Cleared on sign-out too, or a demo's navy would
+  // outlive the session that asked for it.
+  useEffect(() => {
+    const el = document.documentElement
+    const t = boot?.statementTemplate
+    if (t) el.setAttribute('data-template', String(t))
+    else el.removeAttribute('data-template')
+    return () => el.removeAttribute('data-template')
+  }, [boot?.statementTemplate])
+
   useEffect(() => {
     if (boot?.staff?.role !== 'housekeeper') return
     if (!['supplies', 'mypay'].includes(tab)) setTab('supplies')

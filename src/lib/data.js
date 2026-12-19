@@ -47,7 +47,7 @@ export async function loadBranchData(staff, viewBranchId) {
     supabase.from('stock_items').select('*').eq('branch_id', b).eq('is_active', true).order('name'),
     supabase.from('staff_locations').select('location_id').eq('staff_id', staff.id),
     supabase.from('branches')
-      .select('name, slug, business_name, room_charge_approval_limit, restaurant_price_from_stock')
+      .select('name, slug, business_name, statement_template, room_charge_approval_limit, restaurant_price_from_stock')
       .eq('id', b).maybeSingle(),
   ])
   for (const r of [locs, tiers, methods, items]) if (r.error) throw r.error
@@ -117,6 +117,11 @@ export async function loadBranchData(staff, viewBranchId) {
     // install prompt. A branch that sets one name uses it for both.
     businessName: branchRow?.data?.business_name || 'Havilah Suite Ltd',
     appName: branchRow?.data?.business_name || 'Havilah',
+    // Which LOOK the printed sheets wear (branches.statement_template).
+    // Null on every real branch, so Havilah is what you get unless a
+    // branch has asked for something else. themeFor() in pdfSheet.js
+    // falls back the same way, so an unknown name is Havilah too.
+    statementTemplate: branchRow?.data?.statement_template || null,
     // null = room-charge approvals are off for this branch (migration
     // 270). Drives whether the approval screens mount at all, so they
     // are not polling every 15s for something that cannot happen — and

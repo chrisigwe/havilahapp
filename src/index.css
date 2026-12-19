@@ -17,6 +17,36 @@
 html { background: var(--color-bg); }
 body { color: var(--color-ink); font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
 
+/* ---------- a branch's own palette ----------
+
+   A TEMPLATE MAY CHANGE COLOURS. IT MAY NOT CHANGE ANYTHING ELSE.
+   The same rule the seasons live under, and for the same reason: one
+   stray layout declaration in here and a page comes apart on a branch
+   nobody is watching. tools/apptheme.test.mjs holds it.
+
+   Scoped to html[data-template="..."], which App.jsx sets from
+   branches.statement_template. A real branch has no attribute, so
+   every rule below misses it and Havilah renders from the @theme
+   values above exactly as it always has. Havilah is the default; the
+   demo is the exception that has to ask.
+
+   The variable NAMES keep their Havilah meanings -- amber is the
+   primary accent, leaf is positive, clay is danger -- because every
+   page is written against those names. Only the values move, which is
+   why a navy template still has a variable called amber. */
+html[data-template="hytek"] {
+  --color-bg: #0b1220;          /* hytekhub.com's own theme colour */
+  --color-surface: #141c2b;
+  --color-raise: #1d2739;
+  --color-line: #2a3647;
+  --color-ink: #e8edf3;
+  --color-dim: #8d9bad;
+  --color-amber: #3d9be9;       /* the accent: azure where Havilah is amber */
+  --color-amber-deep: #2b74b0;
+  --color-leaf: #5fb89a;
+  --color-clay: #e0705f;        /* danger stays warm and red, in every template */
+}
+
 /* THE DOCUMENT DOES NOT SCROLL. The page scrolls inside .hv-scroll
    (15 December 2026).
 

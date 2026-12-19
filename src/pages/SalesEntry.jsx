@@ -2308,6 +2308,7 @@ export default function SalesEntry({ boot }) {
 
       {receipt && (
         <Receipt lines={receipt} branchName={boot.branchName} locById={locById}
+          theme={boot.statementTemplate}
           business={boot.businessName}
           onClose={() => setReceipt(null)} />
       )}

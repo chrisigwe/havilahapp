@@ -21,11 +21,43 @@ async function loadPdfEngine() {
   return jsPDF
 }
 
+import { LOGOS } from './brand.js'
+
 const A4 = { w: 595.28, h: 841.89 }   // points
 const M = 44                          // page margin
 const INK = [17, 17, 17]
 const SOFT = [95, 95, 95]
 const RULE = [170, 170, 170]
+const BAND = [238, 238, 238]
+
+// A sheet's LOOK, and nothing else. Figures, wording, sections and
+// arithmetic are the same for every template; only the ink changes.
+// That line matters: one body of code works out what is owed, and a
+// template may only decide how it is drawn. A template that could
+// change a figure would let a demo show a client a number the real app
+// would never produce.
+//
+// Havilah is the DEFAULT and every other value falls back to it, so a
+// missing column, a typo or a branch nobody configured all land on the
+// statement Havilah has always printed. The demo has to ask for itself;
+// Havilah never does.
+// headFill is the whole difference in feel. Null means the masthead is
+// drawn the way it always has been -- dark text on white, a rule under
+// it -- and every Havilah sheet takes that path unchanged. Give it a
+// colour and the masthead becomes a solid band with the name reversed
+// out of it, which is what makes the demo read as a different product
+// from across a desk rather than as the same invoice with a tint.
+const THEMES = {
+  havilah: { ink: INK, soft: SOFT, rule: RULE, band: BAND,
+             headFill: null, headOn: null, bandOn: null },
+  // HyTek's own colour, taken from hytekhub.com's theme-color: #0B1220.
+  hytek: { ink: [11, 18, 32], soft: [90, 102, 118],
+           rule: [185, 194, 206], band: [11, 18, 32],
+           headFill: [11, 18, 32], headOn: [255, 255, 255],
+           bandOn: [255, 255, 255], logo: LOGOS.hytek, logoH: 26 },
+}
+
+export const themeFor = (name) => THEMES[String(name || '').toLowerCase()] || THEMES.havilah
 
 // Inside tables the column heading carries the currency, so the figures stay
 // plain and never wrap onto a second line in a narrow column. The headline
@@ -79,12 +111,13 @@ function foldText(doc) {
 // Everything is drawn through this little cursor so page breaks happen in one
 // place: any block that will not fit starts a new page instead of being cut.
 class Sheet {
-  constructor(title) {
+  constructor(title, theme) {
     this.doc = foldText(new jsPDF({ unit: 'pt', format: 'a4', compress: true }))
     this.doc.setProperties({ title })
     this.y = M
     this.page = 1
     this.title = title
+    this.t = themeFor(theme)
   }
   get width() { return A4.w - M * 2 }
   room(h) {
@@ -96,21 +129,21 @@ class Sheet {
   }
   footer() {
     const d = this.doc
-    d.setFont('helvetica', 'normal').setFontSize(8).setTextColor(...SOFT)
+    d.setFont('helvetica', 'normal').setFontSize(8).setTextColor(...this.t.soft)
     d.text(this.title, M, A4.h - 28)
     d.text(`Page ${this.page}`, A4.w - M, A4.h - 28, { align: 'right' })
-    d.setTextColor(...INK)
+    d.setTextColor(...this.t.ink)
   }
   gap(h) { this.y += h }
 
   heading(text, size = 11) {
     this.room(size + 12)
-    this.doc.setFont('helvetica', 'bold').setFontSize(size).setTextColor(...INK)
+    this.doc.setFont('helvetica', 'bold').setFontSize(size).setTextColor(...this.t.ink)
     this.doc.text(text, M, this.y + size)
     this.y += size + 8
   }
 
-  rule(weight = 0.6, color = RULE) {
+  rule(weight = 0.6, color = this.t.rule) {
     this.doc.setDrawColor(...color).setLineWidth(weight)
     this.doc.line(M, this.y, A4.w - M, this.y)
     this.y += 1
@@ -119,19 +152,51 @@ class Sheet {
   // Letterhead: business, branch, document name and a reference number.
   head({ business, subtitle, ref }) {
     const d = this.doc
-    d.setFont('helvetica', 'bold').setFontSize(18).setTextColor(...INK)
+    if (this.t.headFill) {
+      // A banded masthead, bled to both page edges. Same name, same
+      // subtitle, same reference in the same places -- only the ground
+      // it sits on changes, so nothing below it has to move.
+      const h = 64
+      d.setFillColor(...this.t.headFill)
+      d.rect(0, 0, A4.w, h, 'F')
+      // A logo stands in the name's place; with none, the name IS the
+      // wordmark. Either way the subtitle and everything under the band
+      // sit where they always do, so one template cannot shift another.
+      let nameAt = M
+      if (this.t.logo) {
+        try {
+          const hh = this.t.logoH || 26
+          const props = d.getImageProperties(this.t.logo)
+          const ww = hh * (props.width / props.height)
+          d.addImage(this.t.logo, M, (h - hh) / 2 - 8, ww, hh)
+          nameAt = M + ww + 12
+        } catch { /* an unreadable logo must not cost the sheet its name */ }
+      }
+      d.setFont('helvetica', 'bold').setFontSize(18).setTextColor(...this.t.headOn)
+      d.text(business, nameAt, 30)
+      if (ref) {
+        d.setFont('helvetica', 'normal').setFontSize(9).setTextColor(...this.t.headOn)
+        d.text(ref, A4.w - M, 30, { align: 'right' })
+      }
+      d.setFont('helvetica', 'normal').setFontSize(10).setTextColor(...this.t.headOn)
+      d.text(subtitle, nameAt, 48)
+      this.y = h + 18
+      d.setTextColor(...this.t.ink)
+      return
+    }
+    d.setFont('helvetica', 'bold').setFontSize(18).setTextColor(...this.t.ink)
     d.text(business, M, this.y + 18)
     if (ref) {
-      d.setFont('helvetica', 'normal').setFontSize(9).setTextColor(...SOFT)
+      d.setFont('helvetica', 'normal').setFontSize(9).setTextColor(...this.t.soft)
       d.text(ref, A4.w - M, this.y + 18, { align: 'right' })
     }
     this.y += 26
-    d.setFont('helvetica', 'normal').setFontSize(10).setTextColor(...SOFT)
+    d.setFont('helvetica', 'normal').setFontSize(10).setTextColor(...this.t.soft)
     d.text(subtitle, M, this.y + 10)
     this.y += 18
-    this.rule(1.2, INK)
+    this.rule(1.2, this.t.ink)
     this.y += 14
-    d.setTextColor(...INK)
+    d.setTextColor(...this.t.ink)
   }
 
   // Two columns of label/value lines: who the sheet is for, and when it was made.
@@ -142,11 +207,11 @@ class Sheet {
       let y = this.y
       for (const [label, value, big] of rows) {
         if (label) {
-          d.setFont('helvetica', 'normal').setFontSize(8.5).setTextColor(...SOFT)
+          d.setFont('helvetica', 'normal').setFontSize(8.5).setTextColor(...this.t.soft)
           d.text(label, x, y + 8, { align })
           y += 12
         }
-        d.setFont('helvetica', big ? 'bold' : 'normal').setFontSize(big ? 13 : 10).setTextColor(...INK)
+        d.setFont('helvetica', big ? 'bold' : 'normal').setFontSize(big ? 13 : 10).setTextColor(...this.t.ink)
         for (const line of d.splitTextToSize(String(value ?? ''), colW)) {
           d.text(line, x, y + (big ? 11 : 9), { align })
           y += big ? 16 : 13
@@ -170,9 +235,10 @@ class Sheet {
 
     const header = () => {
       this.room(26)
-      d.setFillColor(238, 238, 238)
+      d.setFillColor(...this.t.band)
       d.rect(M, this.y, this.width, 20, 'F')
-      d.setFont('helvetica', 'bold').setFontSize(9).setTextColor(...INK)
+      d.setFont('helvetica', 'bold').setFontSize(9)
+        .setTextColor(...(this.t.bandOn || this.t.ink))
       cols.forEach((c, i) => d.text(c.label, cellX(i) - (c.align === 'right' ? 4 : 0), this.y + 14,
         { align: c.align === 'right' ? 'right' : 'left' }))
       this.y += 20
@@ -207,7 +273,7 @@ class Sheet {
       }
       if (this.y + need > limit) { this.footer(); d.addPage(); this.page += 1; this.y = M; header() }
 
-      d.setTextColor(...(row.soft ? SOFT : INK))
+      d.setTextColor(...(row.soft ? this.t.soft : this.t.ink))
       cells.forEach((lines, i) => {
         d.setFont('helvetica', row.bold ? 'bold' : 'normal').setFontSize(9.5)
         lines.forEach((line, k) => d.text(line, cellX(i) - (cols[i].align === 'right' ? 4 : 0),
@@ -222,16 +288,16 @@ class Sheet {
         d.setDrawColor(222, 222, 222).setLineWidth(0.5)
         d.line(M, this.y, A4.w - M, this.y)
       }
-      d.setTextColor(...INK)
+      d.setTextColor(...this.t.ink)
     }
 
     if (foot.length) {
       this.room(foot.length * 16 + 8)
-      d.setDrawColor(...INK).setLineWidth(1)
+      d.setDrawColor(...this.t.ink).setLineWidth(1)
       d.line(M, this.y, A4.w - M, this.y)
       this.y += 2
       for (const f of foot) {
-        d.setFont('helvetica', f.bold ? 'bold' : 'normal').setFontSize(f.bold ? 10.5 : 9.5).setTextColor(...INK)
+        d.setFont('helvetica', f.bold ? 'bold' : 'normal').setFontSize(f.bold ? 10.5 : 9.5).setTextColor(...this.t.ink)
         d.text(f.label, x(cols.length - 1) - 12, this.y + 12, { align: 'right' })
         d.text(f.value, A4.w - M - 4, this.y + 12, { align: 'right' })
         this.y += 16
@@ -244,10 +310,20 @@ class Sheet {
   balance(label, value) {
     this.room(42)
     const d = this.doc
-    d.setDrawColor(...INK).setLineWidth(1.4)
+    if (this.t.headFill) {
+      d.setFillColor(...this.t.headFill)
+      d.rect(M, this.y, this.width, 34, 'F')
+      d.setFont('helvetica', 'bold').setFontSize(14).setTextColor(...this.t.headOn)
+      d.text(label, M + 10, this.y + 22)
+      d.text(value, A4.w - M - 10, this.y + 22, { align: 'right' })
+      this.y += 44
+      d.setTextColor(...this.t.ink)
+      return
+    }
+    d.setDrawColor(...this.t.ink).setLineWidth(1.4)
     d.line(M, this.y, A4.w - M, this.y)
     this.y += 6
-    d.setFont('helvetica', 'bold').setFontSize(14).setTextColor(...INK)
+    d.setFont('helvetica', 'bold').setFontSize(14).setTextColor(...this.t.ink)
     d.text(label, M, this.y + 16)
     d.text(value, A4.w - M, this.y + 16, { align: 'right' })
     this.y += 30
@@ -258,10 +334,10 @@ class Sheet {
     if (!rows?.length) return
     this.room(rows.length * 14 + 28)
     const d = this.doc
-    d.setDrawColor(...RULE).setLineWidth(0.5)
+    d.setDrawColor(...this.t.rule).setLineWidth(0.5)
     d.line(M, this.y, A4.w - M, this.y)
     this.y += 10
-    d.setFont('helvetica', 'bold').setFontSize(9.5).setTextColor(...INK)
+    d.setFont('helvetica', 'bold').setFontSize(9.5).setTextColor(...this.t.ink)
     d.text(title, M, this.y + 8)
     this.y += 16
     for (const [l, r] of rows) {
@@ -276,13 +352,13 @@ class Sheet {
   note(text) {
     this.room(40)
     const d = this.doc
-    d.setFont('helvetica', 'normal').setFontSize(9).setTextColor(...SOFT)
+    d.setFont('helvetica', 'normal').setFontSize(9).setTextColor(...this.t.soft)
     for (const line of d.splitTextToSize(text, this.width)) {
       d.text(line, M, this.y + 9)
       this.y += 12
     }
     this.y += 6
-    d.setTextColor(...INK)
+    d.setTextColor(...this.t.ink)
   }
 
   finish() { this.footer(); return this.doc }
@@ -304,7 +380,7 @@ const COLS = [
 // ---------- the guest's stay statement ----------
 export async function guestStatementPdf(d) {
   await loadPdfEngine()
-  const s = new Sheet(`Guest statement — ${d.guestName || 'Guest'}`)
+  const s = new Sheet(`Guest statement — ${d.guestName || 'Guest'}`, d.theme)
   s.head({
     business: d.business || 'Havilah Suite Ltd',
     subtitle: `${d.branchName || ''} · Guest Statement`,
@@ -367,7 +443,7 @@ export async function guestStatementPdf(d) {
 // ---------- a credit customer's statement of account ----------
 export async function accountStatementPdf(d) {
   await loadPdfEngine()
-  const s = new Sheet(`Statement — ${d.customerName || 'Account'}`)
+  const s = new Sheet(`Statement — ${d.customerName || 'Account'}`, d.theme)
   s.head({ business: d.business || 'Havilah Suite Ltd', subtitle: `${d.branchName || ''}${d.where ? ` · ${d.where}` : ''} · Statement of Account` })
   s.meta([['Account', d.customerName || 'Account', true]], [['Date', stamp()]])
 
@@ -423,7 +499,7 @@ export async function accountStatementPdf(d) {
 // ---------- a sales receipt ----------
 export async function receiptPdf(d) {
   await loadPdfEngine()
-  const s = new Sheet(`Receipt — ${d.business || 'Havilah Suite'}`)
+  const s = new Sheet(`Receipt — ${d.business || 'Havilah Suite'}`, d.theme)
   s.head({ business: d.business || 'Havilah Suite Ltd', subtitle: `${d.branchName || ''}${d.where ? ` · ${d.where}` : ''} · Receipt` })
   s.meta([[d.customerName ? 'Customer' : '', d.customerName || '']].filter(r => r[1]),
     [['Served', [d.served, d.when].filter(Boolean).join(' · ')]])
@@ -446,7 +522,7 @@ export async function receiptPdf(d) {
 export async function sponsorStatementPdf(d) {
   await loadPdfEngine()
   const owing = Number(d.balance || 0) < -0.009
-  const s = new Sheet(`Statement — ${d.accountName || 'Account'}`)
+  const s = new Sheet(`Statement — ${d.accountName || 'Account'}`, d.theme)
   s.head({ business: d.business || 'Havilah Suite Ltd',
            subtitle: `${d.branchName || ''} · Statement of Account` })
   s.meta([['Account', d.accountName || 'Account', true],

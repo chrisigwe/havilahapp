@@ -2,7 +2,7 @@ import { naira, tierLabel, methodLabel } from '../lib/format'
 import { receiptPdf, savePdf } from '../lib/pdfSheet'
 
 export default function Receipt({ lines, branchName, locById, onClose, onPrint,
-                                 business = 'Havilah Suite Ltd' }) {
+                                 business = 'Havilah Suite Ltd', theme = null }) {
   if (!lines?.length) return null
 
   // Use the stored amount rather than recomputing qty x unit_price.
@@ -139,7 +139,7 @@ export default function Receipt({ lines, branchName, locById, onClose, onPrint,
         <button onClick={onClose} className="flex-1 h-14 rounded-2xl border border-line font-bold">
           Close
         </button>
-        <button onClick={onPrint || (() => savePdf(receiptPdf({ business,
+        <button onClick={onPrint || (() => savePdf(receiptPdf({ business, theme,
           branchName,
           where: locById?.[lines[0]?.location_id]?.name,
           customerName: customer?.name,
