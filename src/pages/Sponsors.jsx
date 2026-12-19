@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { naira, lagosToday, methodLabel, methodName } from '../lib/format'
 import { loadSponsors, loadSponsorAccount, saveSponsorPayment, saveRebatePayout, createSponsor } from '../lib/data'
-import { sponsorStanding, sponsorTotals, byMonth, rebateOwed } from '../lib/sponsor'
+import { sponsorStanding, sponsorTotals, byMonth, rebateOwed, sponsorGroups,
+         billStays } from '../lib/sponsor'
 import { sponsorStatementPdf, savePdf } from '../lib/pdfSheet'
 import { useToast } from '../components/Toast'
 import FoldedDays from '../components/FoldedDays'
@@ -101,11 +102,17 @@ export default function Sponsors({ boot }) {
   //
   // What we owe the officer out of it stays a separate figure, and is
   // the card lower down.
-  const billed = useMemo(() => draws.map(d => {
-    if (d.kind !== 'room') return { ...d, service: 0 }
-    const service = Number(d.nights || 0) * Number(picked?.rebatePerNight || 0)
-    return { ...d, service, amount: Number(d.amount || 0) + service }
-  }), [draws, picked])
+  //
+  // ONCE PER STAY. A draw is a sponsor PAYMENT, and a stay settled in
+  // two payments is two draws carrying the same folio and the same
+  // night count -- so charging each draw billed the organisation for
+  // the same nights twice. Found on 19 December 2026 by totalling a
+  // statement's own lines against its own footer; rebateOwed had
+  // guarded against this since 25 November ("paying a man twice for
+  // the same night is exactly the error this arithmetic exists to
+  // avoid") and this side had not.
+  const billed = useMemo(
+    () => billStays(draws, picked?.rebatePerNight || 0), [draws, picked])
 
   const standing = useMemo(
     () => sponsorStanding({ paidIn, drawn: billed, today, money: naira }),
@@ -146,17 +153,11 @@ export default function Sponsors({ boot }) {
         serviceNote: fee.rate > 0
           ? `Service charge is ${naira(fee.rate)} per night on each stay.`
           : '',
-        draws: billed.slice()
-          .sort((a, b) => String(b.business_date || '').localeCompare(String(a.business_date || '')))
-          .map(r => ({
-          date: r.business_date, guest: r.guest_name, roomNo: r.room_number,
-          nights: r.kind === 'meal' ? '' : r.nights,
-          room: r.kind === 'meal' ? 0 : r.room_charge,
-          overstay: r.kind === 'meal' ? 0 : r.overstay_charge,
-          meals: r.kind === 'meal' ? r.amount : r.orders_charge,
-          service: r.service || 0,
-          amount: r.amount,
-        })),
+        // One entry per guest stay, charges folded underneath it
+        // (19 December 2026). The same draws, the same total -- the
+        // arithmetic is sponsorGroups', and tools/sponsor.test.mjs
+        // holds it to summing back to this figure.
+        groups: sponsorGroups(billed),
       }), `${picked.name} statement ${today}`)
     } catch (e) {
       toast(e.message || 'The statement could not be made.')

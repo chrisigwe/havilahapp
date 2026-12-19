@@ -179,11 +179,34 @@ class Sheet {
     }
     header()
 
-    for (const row of rows) {
-      const cells = cols.map((c, i) => d.setFont('helvetica', row.bold ? 'bold' : 'normal').setFontSize(9.5)
-        && d.splitTextToSize(String(row.cells[i] ?? ''), widths[i] - 8))
+    // Measured the same way it is drawn, so the look-ahead below and the
+    // drawing below agree about how tall a row is.
+    const linesOf = (row) => cols.map((c, i) =>
+      d.setFont('helvetica', row.bold ? 'bold' : 'normal').setFontSize(9.5)
+      && d.splitTextToSize(String(row.cells[i] ?? ''), widths[i] - 8))
+    const heightOf = (row) => Math.max(...linesOf(row).map(c => c.length)) * 12 + 8
+    const limit = A4.h - M - 30
+
+    for (let r = 0; r < rows.length; r++) {
+      const row = rows[r]
+      const next = rows[r + 1]
+      const cells = linesOf(row)
       const h = Math.max(...cells.map(c => c.length)) * 12 + 8
-      if (this.y + h > A4.h - M - 30) { this.footer(); d.addPage(); this.page += 1; this.y = M; header() }
+
+      // A bold row heading a group of soft rows must not be left alone at
+      // the foot of a page. On the UNIZIK statement of 19 December that
+      // put a guest's NAME on page 1 and her charges on page 2 under no
+      // name at all -- the very confusion this grouping exists to remove.
+      // So a group header carries its first two lines over with it.
+      let need = h
+      if (row.bold) {
+        for (let k = r + 1; k < rows.length && k <= r + 2; k++) {
+          if (!rows[k].soft) break
+          need += heightOf(rows[k])
+        }
+      }
+      if (this.y + need > limit) { this.footer(); d.addPage(); this.page += 1; this.y = M; header() }
+
       d.setTextColor(...(row.soft ? SOFT : INK))
       cells.forEach((lines, i) => {
         d.setFont('helvetica', row.bold ? 'bold' : 'normal').setFontSize(9.5)
@@ -191,8 +214,14 @@ class Sheet {
           this.y + 12 + k * 12, { align: cols[i].align === 'right' ? 'right' : 'left' }))
       })
       this.y += h
-      d.setDrawColor(222, 222, 222).setLineWidth(0.5)
-      d.line(M, this.y, A4.w - M, this.y)
+      // Rule between GROUPS, not between the lines inside one, so a guest
+      // and their charges read as a single block. A table with no soft
+      // rows -- every other table in this file -- is ruled as it always
+      // was, because the rule only ever drops before a soft row.
+      if (!next || !next.soft) {
+        d.setDrawColor(222, 222, 222).setLineWidth(0.5)
+        d.line(M, this.y, A4.w - M, this.y)
+      }
       d.setTextColor(...INK)
     }
 
@@ -432,21 +461,33 @@ export async function sponsorStatementPdf(d) {
     [{ label: 'Paid to date', value: num(d.paidTotal), bold: true }],
   )
 
-  // Widths total 100 and anything past that is clipped in silence, so
-  // the service-charge column was cut out of the others rather than
-  // added to them.
+  // One guest, one entry. Until 19 December this table carried one row
+  // per CHARGE, so a guest who slept and ate on the same day appeared
+  // twice with the same date and the same name -- Chris: "At first
+  // glance, it seems like a duplicate entry." The charges are the same
+  // charges; what changed is that they now sit UNDER the guest's stay
+  // instead of beside it, so the name and the dates are written once
+  // and the feeding is visibly part of the same visit.
+  //
+  // Widths total 100 and anything past that is clipped in silence.
   s.heading('Drawn against the account')
   s.table(
-    [{ label: 'Date', align: 'left', w: 12 }, { label: 'Guest', align: 'left', w: 18 },
-     { label: 'Room', align: 'left', w: 7 }, { label: 'Nights', align: 'right', w: 7 },
-     { label: 'Room (NGN)', align: 'right', w: 12 },
-     { label: 'Over-stay', align: 'right', w: 9 }, { label: 'Meals', align: 'right', w: 10 },
-     { label: 'Service', align: 'right', w: 11 },
-     { label: 'Drawn (NGN)', align: 'right', w: 14 }],
-    (d.draws || []).map(r => ({
-      cells: [r.date, r.guest, r.roomNo || '—', String(r.nights || ''),
-              num(r.room), num(r.overstay), num(r.meals), num(r.service),
-              num(r.amount)] })),
+    [{ label: 'Stay', align: 'left', w: 16 }, { label: 'Guest and charges', align: 'left', w: 45 },
+     { label: 'Room', align: 'left', w: 8 }, { label: 'Nights', align: 'right', w: 9 },
+     { label: 'Amount (NGN)', align: 'right', w: 22 }],
+    (d.groups || []).flatMap(g => [
+      { bold: true,
+        cells: [g.dates || '', g.guest, g.roomNo || '-', String(g.nights || ''), num(g.total)] },
+      // The sub-lines carry their own date inside the label, not in the
+      // Stay column: a date column repeating down a group is exactly
+      // the thing that read as a duplicate.
+      // A line with no amount is a remark, not a charge: printing 0.00
+      // against "Room is drawn when the guest checks out" invites the
+      // reader to add a zero-naira charge into their own total.
+      ...(g.lines || []).map(l => ({ soft: true,
+        cells: ['', '   ' + l.label, '', '',
+                l.amount == null ? '' : num(l.amount)] })),
+    ]),
     [{ label: 'Drawn to date', value: num(d.drawnTotal), bold: true }],
   )
 

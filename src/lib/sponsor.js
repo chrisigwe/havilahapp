@@ -254,3 +254,161 @@ export function matchSponsor(guestName = '', parties = []) {
   }
   return null
 }
+
+// ---------- one guest, one entry ----------
+//
+// Until 19 December 2026 the statement printed one row per CHARGE, so a
+// guest who slept and ate on the same day appeared twice, same date,
+// same name. Chris: "At first glance, it seems like a duplicate entry."
+//
+// This folds the draws into one entry per STAY. Nothing about what is
+// owed changes; the charges are the same charges, gathered under the
+// guest instead of laid out beside each other.
+//
+// The one rule that matters: A GROUP'S LINES MUST SUM TO ITS TOTAL, and
+// the group totals must sum to the same figure the page already shows
+// as drawn. An invoice whose lines do not add up is worse than the
+// confusion it replaces, so where the folio breakdown cannot be
+// reconciled against what was actually drawn, the breakdown is dropped
+// and a single honest line is printed in its place.
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+// "2026-12-14" -> "14 Dec". Anything else is handed back untouched.
+export const shortDay = (d) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d || ''))
+  if (!m) return String(d || '')
+  return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1] || ''}`.trim()
+}
+
+// "2 nights at NGN 45,000", but only where the figure really does
+// divide by the nights. A stay that moved room mid-way does not, and a
+// rate invented by division would be a figure the guest never agreed.
+const perNight = (amount, nights) => {
+  if (!(nights > 0)) return ''
+  const rate = amount / nights
+  if (!Number.isFinite(rate) || Math.abs(rate - Math.round(rate)) > 0.009) return ''
+  return ` at NGN ${Math.round(rate).toLocaleString('en-NG')}`
+}
+
+// The service charge, applied ONCE PER STAY.
+//
+// A draw is a sponsor PAYMENT. A stay settled in two payments is two
+// draws carrying the same folio and the same night count, so charging
+// every draw billed the organisation for the same nights twice. Found
+// on 19 December 2026 by totalling a statement's lines against its own
+// footer. rebateOwed has guarded the other side of this since 25
+// November -- "paying a man twice for the same night is exactly the
+// error this arithmetic exists to avoid" -- and this side had not.
+//
+// The charge lands on the FIRST draw of a stay, and `amount` carries it
+// from here on, which is why sponsorGroups pulls it back out rather
+// than adding it again.
+export function billStays(draws = [], perNight = 0) {
+  const rate = num(perNight)
+  const charged = new Set()
+  return (draws || []).map(d => {
+    if (d.kind !== 'room') return { ...d, service: 0 }
+    const key = d.stay_id || d.id
+    if (charged.has(key)) return { ...d, service: 0 }
+    charged.add(key)
+    const service = num(d.nights) * rate
+    return { ...d, service, amount: num(d.amount) + service }
+  })
+}
+
+export function sponsorGroups(drawn = [], fmt = shortDay) {
+  const groups = new Map()
+  for (const r of drawn || []) {
+    // A meal carries group_stay_id, never stay_id: see loadSponsorMeals,
+    // where the null is load-bearing for the per-night rebate.
+    const key = r.stay_id || r.group_stay_id || ('loose:' + r.id)
+    if (!groups.has(key)) groups.set(key, { key, rooms: [], meals: [] })
+    const g = groups.get(key)
+    if (r.kind === 'meal') g.meals.push(r)
+    else g.rooms.push(r)
+  }
+
+  const out = []
+  for (const g of groups.values()) {
+    const rooms = g.rooms.slice().sort((a, b) =>
+      String(a.business_date).localeCompare(String(b.business_date)))
+    const meals = g.meals.slice().sort((a, b) =>
+      String(a.business_date).localeCompare(String(b.business_date)))
+    const first = rooms[0] || meals[0] || {}
+
+    // A stay settled in two payments is two draws and ONE folio, so the
+    // folio figures are taken once and never summed. The payments are.
+    // `amount` on a billed draw ALREADY carries that stay's service
+    // charge: Sponsors.jsx folds it in so the page's own total includes
+    // it. So service is pulled back out to be shown as its own line,
+    // and never added on top -- which is the whole of the entry total.
+    const paid = rooms.reduce((s, r) => s + num(r.amount), 0)
+    const service = rooms.reduce((s, r) => s + num(r.service), 0)
+    const mealsTotal = meals.reduce((s, r) => s + num(r.amount), 0)
+    const overstay = rooms.reduce((s, r) => Math.max(s, num(r.overstay_charge)), 0)
+    const roomFood = rooms.reduce((s, r) => Math.max(s, num(r.orders_charge)), 0)
+    const roomCharge = rooms.reduce((s, r) => Math.max(s, num(r.room_charge)), 0)
+    const nights = rooms.reduce((s, r) => Math.max(s, num(r.nights)), 0)
+    const total = paid + mealsTotal
+
+    const lines = []
+    if (paid > 0.009) {
+      // What the payment leaves once the itemised extras are taken off.
+      // In the ordinary case -- the whole folio drawn at checkout -- this
+      // IS the room charge, and the three lines reconcile exactly.
+      const roomPart = paid - service - overstay - roomFood
+      const reconciles = roomPart > 0.009 && Math.abs(roomPart - roomCharge) < 0.01
+      if (reconciles) {
+        lines.push({ kind: 'room', label: nights
+          ? `Accommodation - ${nights} night${nights === 1 ? '' : 's'}${perNight(roomPart, nights)}`
+          : 'Accommodation', amount: roomPart })
+        if (overstay > 0.009) lines.push({ kind: 'overstay', label: 'Over-stay', amount: overstay })
+        if (roomFood > 0.009) {
+          lines.push({ kind: 'roomfood', label: 'Meals charged to the room', amount: roomFood })
+        }
+      } else {
+        // Part payment, or a folio that moved after it was drawn. Say so
+        // rather than print a breakdown that does not add up.
+        lines.push({ kind: 'room',
+          label: 'Accommodation and charges - part drawn against this account',
+          amount: paid - service })
+      }
+    } else {
+      lines.push({ kind: 'remark', amount: null,
+        label: first.checked_out
+          ? 'Room was not drawn from this account'
+          : 'Room is drawn when the guest checks out' })
+    }
+
+    if (service > 0.009) {
+      lines.push({ kind: 'service', label: nights
+        ? `Service charge - ${nights} night${nights === 1 ? '' : 's'}${perNight(service, nights)}`
+        : 'Service charge', amount: service })
+    }
+    for (const m of meals) {
+      const what = String(m.description || '').trim()
+      lines.push({ kind: 'feeding', amount: num(m.amount),
+        label: `Feeding - ${fmt(m.business_date)}${what ? ', ' + what : ''}` })
+    }
+
+    const checkIn = first.check_in_date || null
+    const out_ = first.checked_out ? (first.actual_out || null) : null
+    out.push({
+      key: g.key,
+      guest: first.guest_name || 'A guest',
+      roomNo: first.room_number || null,
+      nights, total, checkIn,
+      checkedOut: !!first.checked_out,
+      dates: !checkIn ? '' : out_ && out_ !== checkIn
+        ? `${fmt(checkIn)} - ${fmt(out_)}`
+        : first.checked_out ? fmt(checkIn) : `${fmt(checkIn)} - staying`,
+      // Sorted newest stay first, matching both tables on the statement.
+      sortKey: String(out_ || checkIn || first.business_date || ''),
+      lines,
+    })
+  }
+
+  out.sort((a, b) => String(b.sortKey).localeCompare(String(a.sortKey)))
+  return out
+}

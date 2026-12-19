@@ -5348,6 +5348,11 @@ export async function loadSponsorAccount(branchId, sponsorGuestId, accountId) {
       room_number: st.rooms?.room_number || null,
       check_in_date: st.check_in_date || null,
       actual_out: st.actual_out || st.scheduled_out || null,
+      // The line above falls back to the SCHEDULED date so a card can
+      // always show something. The statement may not guess: it says
+      // "staying" until the guest has really gone, so the real fact is
+      // carried separately rather than read back out of that fallback.
+      checked_out: !!st.actual_out,
       nights: Number(fo.nights || 0),
       room_charge: Number(fo.room_charge || 0) + Number(fo.room_change_charge || 0),
       overstay_charge: Number(fo.overstay_charge || 0),
@@ -5418,6 +5423,14 @@ async function loadSponsorMeals(branchId, stays) {
     out.push({
       kind: 'meal',
       id: r.id, stay_id: null, business_date: r.business_date,
+      // stay_id stays null for the rebate's sake (see above). The
+      // statement still has to gather this meal under the guest who ate
+      // it, so the stay travels under its own name, which nothing else
+      // reads.
+      group_stay_id: stay.id,
+      check_in_date: stay.check_in_date || null,
+      actual_out: stay.actual_out || null,
+      checked_out: !!stay.actual_out,
       amount: onCredit,
       guest_name: nameOf.get(r.customer_id) || 'A guest',
       description: r.description || 'Meal',

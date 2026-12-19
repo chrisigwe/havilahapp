@@ -6,7 +6,8 @@
 // anything.
 import { sponsorTotals, burn, weeksLeft, isLow, sponsorStanding,
          roundWeeks, oldestUnfunded, byMonth, splitStay, rebateOwed,
-         sponsorMarker, matchSponsor } from '../src/lib/sponsor.js'
+         sponsorMarker, matchSponsor, sponsorGroups, shortDay,
+         billStays } from '../src/lib/sponsor.js'
 
 let pass = 0, fail = 0
 const eq = (name, got, want) => {
@@ -268,6 +269,193 @@ eq('no parties configured, no suggestion',
 eq('a party with no bracketed name suggests nothing',
    matchSponsor('Mr Tope Samuel Unizik',
      [{ id: 'u', name: 'Nnamdi Azikiwe University' }]), null)
+
+// ---------- one guest, one entry (19 December 2026) ----------
+//
+// The statement folds a guest's charges under their stay so the same
+// name and date stop appearing twice. Presentation -- except that the
+// folding does arithmetic, and an invoice whose lines do not add up is
+// worse than the confusion it replaced.
+//
+// So the draws go through billStays here exactly as the page sends
+// them, and every case checks the same chain end to end: the lines sum
+// to their entry, the entries sum to what sponsorTotals calls drawn.
+// An earlier version of these tests fed sponsorGroups hand-made rows
+// whose service charge was NOT folded into the amount, which is not
+// the shape the page produces -- they passed while the statement was
+// over by N24,000. Fixtures that do not match the real shape test
+// nothing.
+
+const FEE = 2000
+const rawRoom = (o) => ({
+  kind: 'room', id: o.id || 'p1', stay_id: o.stay, business_date: o.on,
+  amount: o.amount,
+  guest_name: o.guest || 'Mrs Dipeolu Selimot', room_number: o.rm || '204',
+  check_in_date: o.in, actual_out: o.out, checked_out: o.out != null,
+  nights: o.nights || 0, room_charge: o.room || 0,
+  overstay_charge: o.overstay || 0, orders_charge: o.roomFood || 0,
+})
+const rawMeal = (o) => ({
+  kind: 'meal', id: o.id, stay_id: null, group_stay_id: o.stay,
+  business_date: o.on, amount: o.amount, description: o.what,
+  guest_name: o.guest || 'Mrs Dipeolu Selimot', room_number: o.rm || '204',
+  check_in_date: o.in, actual_out: o.out, checked_out: o.out != null,
+})
+
+// lines - entry, per entry. Every one must be zero.
+const sums = (gs) => gs.map(g =>
+  Math.round((g.lines.reduce((t, l) => t + Number(l.amount || 0), 0) - g.total) * 100) / 100)
+// entries - drawn. Must be zero.
+const against = (gs, billed) => Math.round((gs.reduce((t, g) => t + g.total, 0)
+  - sponsorTotals([], billed).used) * 100) / 100
+
+// The case Chris reported: slept and ate on the same day.
+{
+  const billed = billStays([
+    rawRoom({ stay: 's1', on: '2026-12-11', in: '2026-12-09', out: '2026-12-11',
+              nights: 2, amount: 90000, room: 90000 }),
+    rawMeal({ stay: 's1', id: 'm1', on: '2026-12-09', amount: 12000, what: 'lunch',
+              in: '2026-12-09', out: '2026-12-11' }),
+    rawMeal({ stay: 's1', id: 'm2', on: '2026-12-11', amount: 8000, what: 'dinner',
+              in: '2026-12-09', out: '2026-12-11' }),
+  ], FEE)
+  const g = sponsorGroups(billed)
+  eq('three draws, one guest, one entry', g.length, 1)
+  eq('the guest is named once', g[0].guest, 'Mrs Dipeolu Selimot')
+  eq('the stay is dated once', g[0].dates, '9 Dec - 11 Dec')
+  near('the entry is room, service and both meals', g[0].total, 114000)
+  eq('its lines add up to it', sums(g), [0])
+  eq('and the entries add up to what was drawn', against(g, billed), 0)
+  eq('both meals are kept as their own lines',
+     g[0].lines.filter(l => l.kind === 'feeding').length, 2)
+  eq('a meal line carries its own date, so the column need not repeat it',
+     g[0].lines.find(l => l.kind === 'feeding').label, 'Feeding - 9 Dec, lunch')
+  eq('the rate is shown where it divides',
+     g[0].lines[0].label, 'Accommodation - 2 nights at NGN 45,000')
+  near('the service charge is its own line, not folded into the room',
+     g[0].lines.find(l => l.kind === 'service').amount, 4000)
+}
+
+// Over-stay and food charged to the room are itemised out of the
+// payment, and must not be double-counted into it.
+{
+  const billed = billStays([
+    rawRoom({ stay: 's2', on: '2026-12-15', in: '2026-12-11', out: '2026-12-15',
+              nights: 4, amount: 216500, room: 180000, overstay: 22500, roomFood: 14000 }),
+  ], FEE)
+  const g = sponsorGroups(billed)
+  eq('one stay, four lines', g[0].lines.map(l => l.kind),
+     ['room', 'overstay', 'roomfood', 'service'])
+  near('accommodation is what the payment leaves', g[0].lines[0].amount, 180000)
+  near('the entry is the payment plus the service charge', g[0].total, 224500)
+  eq('its lines add up to it', sums(g), [0])
+  eq('and it agrees with the drawn total', against(g, billed), 0)
+}
+
+// A stay settled in TWO sponsor payments is two draws and ONE folio.
+// This is the N24,000 case: the service charge used to be applied to
+// each draw, so the organisation paid for the same nights twice.
+{
+  const folio = { stay: 's3', in: '2026-12-01', out: '2026-12-03', nights: 2,
+                  room: 90000 }
+  const raw = [
+    rawRoom({ ...folio, id: 'p1', on: '2026-12-03', amount: 50000 }),
+    rawRoom({ ...folio, id: 'p2', on: '2026-12-05', amount: 40000 }),
+  ]
+  const billed = billStays(raw, FEE)
+  near('the service charge is laid on the stay once',
+     billed.reduce((t, r) => t + r.service, 0), 4000)
+  eq('and only the first draw carries it', billed.map(r => r.service), [4000, 0])
+  const g = sponsorGroups(billed)
+  eq('two payments on one stay are one entry', g.length, 1)
+  near('the entry is both payments plus one service charge', g[0].total, 94000)
+  eq('the room is counted once, not twice', sums(g), [0])
+  eq('and it agrees with the drawn total', against(g, billed), 0)
+  eq('nights are taken once', g[0].nights, 2)
+}
+
+// With no service charge agreed, nothing is added anywhere.
+{
+  const billed = billStays([
+    rawRoom({ stay: 's6', on: '2026-12-03', in: '2026-12-01', out: '2026-12-03',
+              nights: 2, amount: 90000, room: 90000 }),
+  ], 0)
+  const g = sponsorGroups(billed)
+  eq('no service line', g[0].lines.map(l => l.kind), ['room'])
+  near('and the entry is the room alone', g[0].total, 90000)
+  eq('it adds up', sums(g), [0])
+}
+
+// A guest still in the house: the meals are drawn, the room is not.
+{
+  const billed = billStays([
+    rawMeal({ stay: 's4', id: 'm9', on: '2026-12-17', amount: 11500, what: 'dinner',
+              in: '2026-12-17', out: null, guest: 'Mr Ikechukwu Balogun', rm: '103' }),
+  ], FEE)
+  const g = sponsorGroups(billed)
+  eq('the stay reads as open', g[0].dates, '17 Dec - staying')
+  eq('and says so instead of printing a blank', g[0].lines[0].kind, 'remark')
+  eq('a remark carries no amount, so nobody adds a zero charge',
+     g[0].lines[0].amount, null)
+  near('the entry is the meal alone', g[0].total, 11500)
+  eq('its lines still add up to it', sums(g), [0])
+}
+
+// A part payment cannot be broken down honestly, so it is not broken
+// down. The figure stays right; the detail is withheld.
+{
+  const billed = billStays([
+    rawRoom({ stay: 's5', on: '2026-12-12', in: '2026-12-10', out: '2026-12-12',
+              nights: 2, amount: 50000, room: 90000 }),
+  ], FEE)
+  const g = sponsorGroups(billed)
+  eq('no invented breakdown', g[0].lines.map(l => l.kind), ['room', 'service'])
+  near('the room line carries the real figure, service taken off', g[0].lines[0].amount, 50000)
+  near('the entry is the payment plus the service charge', g[0].total, 54000)
+  eq('its lines add up to it', sums(g), [0])
+  eq('and it agrees with the drawn total', against(g, billed), 0)
+}
+
+// A whole statement: several guests, newest stay first, balancing.
+{
+  const billed = billStays([
+    rawRoom({ stay: 'a', on: '2026-12-06', in: '2026-12-04', out: '2026-12-06',
+              nights: 2, amount: 90000, room: 90000,
+              guest: 'Prof. Adaeze Nwachukwu', rm: '201' }),
+    rawRoom({ stay: 'b', on: '2026-12-16', in: '2026-12-14', out: '2026-12-16',
+              nights: 2, amount: 90000, room: 90000,
+              guest: 'Prof. Chukwuemeka Obiora', rm: '208' }),
+    rawMeal({ stay: 'b', id: 'm3', on: '2026-12-14', amount: 18000, what: 'dinner',
+              in: '2026-12-14', out: '2026-12-16',
+              guest: 'Prof. Chukwuemeka Obiora', rm: '208' }),
+  ], FEE)
+  const g = sponsorGroups(billed)
+  eq('two guests', g.length, 2)
+  eq('newest stay first', g.map(x => x.guest),
+     ['Prof. Chukwuemeka Obiora', 'Prof. Adaeze Nwachukwu'])
+  eq('every entry adds up', sums(g), [0, 0])
+  eq('and the statement agrees with the drawn total', against(g, billed), 0)
+  near('which is the figure the footer prints', g.reduce((t, x) => t + x.total, 0), 206000)
+}
+
+// A draw with no stay at all must still reach the page rather than
+// vanish quietly out of a total.
+{
+  const billed = billStays([
+    { kind: 'meal', id: 'orphan', stay_id: null, business_date: '2026-12-02',
+      amount: 5000, guest_name: 'A guest', description: 'lunch' },
+  ], FEE)
+  const g = sponsorGroups(billed)
+  eq('it stands as its own entry', g.length, 1)
+  near('carrying its figure', g[0].total, 5000)
+  eq('and it adds up', sums(g), [0])
+  eq('and it agrees with the drawn total', against(g, billed), 0)
+}
+
+eq('a date with no day is handed back untouched', shortDay('not a date'), 'not a date')
+eq('a blank date gives a blank', shortDay(null), '')
+eq('nothing drawn, nothing to show', sponsorGroups([]), [])
+eq('nothing to bill, nothing billed', billStays([], FEE), [])
 
 console.log(`\nsponsor: ${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
